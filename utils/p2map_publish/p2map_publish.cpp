@@ -107,7 +107,11 @@ bool CP2MapPublishApp::PreInit()
 		return false;
 	}
 
+#ifdef VERSION_SAFE_STEAM_API_INTERFACES
+	if ( !SteamAPI_InitSafe() || !SteamRemoteStorage() || !SteamUtils() )
+#else
 	if ( !SteamAPI_Init() )
+#endif
 	{
 		MessageBoxA( NULL, "Steam must be running for this application to function!", "Error", MB_OK );
 		return false;

@@ -14,7 +14,7 @@ $Configuration
 	$Compiler
 	{
 		$AdditionalIncludeDirectories		"$BASE;..\common;$SRCDIR\gcsdk\steamextra"
-		$PreprocessorDefinitions			"$BASE;PROTECTED_THINGS_DISABLE"
+		$PreprocessorDefinitions			"$BASE;PROTECTED_THINGS_DISABLE;VERSION_SAFE_STEAM_API_INTERFACES"
 	}
 
 	$Linker

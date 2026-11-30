@@ -15,6 +15,22 @@
 #include "filesystem.h"
 #include "utlbuffer.h"
 
+#ifdef VERSION_SAFE_STEAM_API_INTERFACES
+inline ISteamRemoteStorage *SteamRemoteStorage()
+{
+	if ( !SteamClient() )
+		return NULL;
+	return SteamClient()->GetISteamRemoteStorage( SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), STEAMREMOTESTORAGE_INTERFACE_VERSION );
+}
+
+inline ISteamUtils *SteamUtils()
+{
+	if ( !SteamClient() )
+		return NULL;
+	return SteamClient()->GetISteamUtils( SteamAPI_GetHSteamPipe(), STEAMUTILS_INTERFACE_VERSION );
+}
+#endif
+
 enum UGCFileRequestStatus_t
 {
 	UGCFILEREQUEST_INVALID = -2,		// This was an invalid request for some reason
