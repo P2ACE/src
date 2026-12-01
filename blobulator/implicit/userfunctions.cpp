@@ -273,9 +273,9 @@ void DOFASTCALL calcCornerNormalHiFreqColor(const cube_index_t ix, const cube_in
 			//Note that I should also difvide the vector (diff_x, diff_y, diff_z) by it's length
 			//to get a unit vector, but this doesn't seem to make the result look any better
 
-			max_dx = MAX(abs(diff_x*f), max_dx);
-			max_dy = MAX(abs(diff_y*f), max_dy);
-			max_dz = MAX(abs(diff_z*f), max_dz);
+			max_dx = MAX(fabsf(diff_x*f), max_dx);
+			max_dy = MAX(fabsf(diff_y*f), max_dy);
+			max_dz = MAX(fabsf(diff_z*f), max_dz);
 
 			nx += diff_x * f;
 			ny += diff_y * f;

@@ -11,7 +11,7 @@
 
 #include "igamesystem.h"
 #ifndef _PS3
-#ifdef WIN32
+#if defined(WIN32) && (!defined(_MSC_VER) || _MSC_VER < 1900)
 #include <typeinfo.h>
 #else
 #include <typeinfo>

@@ -421,7 +421,7 @@ inline void *ReallocUnattributed( void *pMem, size_t nSize )
 // this magic only works under win32
 // under linux this malloc() overrides the libc malloc() and so we
 // end up in a recursion (as MemAlloc_Alloc() calls malloc)
-#if _MSC_VER >= 1400
+#if _MSC_VER >= 1400 && _MSC_VER < 1900
 #define ALLOC_CALL _CRTNOALIAS _CRTRESTRICT 
 #define FREE_CALL _CRTNOALIAS 
 #else
@@ -479,24 +479,47 @@ void *_malloc_base( size_t nSize )
 }
 #endif
 
+#if _MSC_VER >= 1900
+void *__cdecl _calloc_base( size_t nCount, size_t nElementSize )
+{
+	size_t nSize = nCount * nElementSize;
+	void *pMem = AllocUnattributed( nSize );
+	if ( pMem )
+		memset( pMem, 0, nSize );
+	return pMem;
+}
+#else
 void *_calloc_base( size_t nSize )
 {
 	void *pMem = AllocUnattributed( nSize );
 	memset(pMem, 0, nSize);
 	return pMem;
 }
+#endif
 
 void *_realloc_base( void *pMem, size_t nSize )
 {
 	return ReallocUnattributed( pMem, nSize );
 }
 
+#if _MSC_VER >= 1900
+void *__cdecl _recalloc_base( void *pMem, size_t nCount, size_t nElementSize )
+{
+	size_t nOldSize = pMem ? g_pMemAlloc->GetSize( pMem ) : 0;
+	size_t nNewSize = nCount * nElementSize;
+	void *pMemOut = ReallocUnattributed( pMem, nNewSize );
+	if ( pMemOut && nNewSize > nOldSize )
+		memset( (char *)pMemOut + nOldSize, 0, nNewSize - nOldSize );
+	return pMemOut;
+}
+#else
 void *_recalloc_base( void *pMem, size_t nSize )
 {
 	void *pMemOut = ReallocUnattributed( pMem, nSize );
 	memset(pMemOut, 0, nSize);
 	return pMemOut;
 }
+#endif
 
 void _free_base( void *pMem )
 {
@@ -507,11 +530,19 @@ void _free_base( void *pMem )
 #endif
 }
 
+#if _MSC_VER >= 1900
+void *__cdecl _expand_base( void *pMem, size_t nNewSize )
+{
+	Assert( 0 );
+	return NULL;
+}
+#else
 void *__cdecl _expand_base( void *pMem, size_t nNewSize, int nBlockUse )
 {
 	Assert( 0 );
 	return NULL;
 }
+#endif
 
 // crt
 void * __cdecl _malloc_crt(size_t size)
@@ -521,7 +552,11 @@ void * __cdecl _malloc_crt(size_t size)
 
 void * __cdecl _calloc_crt(size_t count, size_t size)
 {
+#if _MSC_VER >= 1900
+	return _calloc_base( count, size );
+#else
 	return _calloc_base( count * size );
+#endif
 }
 
 void * __cdecl _realloc_crt(void *ptr, size_t size)
@@ -531,17 +566,29 @@ void * __cdecl _realloc_crt(void *ptr, size_t size)
 
 void * __cdecl _recalloc_crt(void *ptr, size_t count, size_t size)
 {
+#if _MSC_VER >= 1900
+	return _recalloc_base( ptr, count, size );
+#else
 	return _recalloc_base( ptr, size * count );
+#endif
 }
 
 ALLOC_CALL void * __cdecl _recalloc ( void * memblock, size_t count, size_t size )
 {
+#if _MSC_VER >= 1900
+	return _recalloc_base( memblock, count, size );
+#else
 	void *pMem = ReallocUnattributed( memblock, size * count );
 	memset( pMem, 0, size * count );
 	return pMem;
+#endif
 }
 
+#if _MSC_VER >= 1900
+size_t __cdecl _msize_base( void *pMem ) noexcept
+#else
 size_t _msize_base( void *pMem )
+#endif
 {
 	return g_pMemAlloc->GetSize(pMem);
 }
@@ -942,6 +989,7 @@ int _CrtSetDbgFlag( int nNewFlag )
 }
 
 // 64-bit port.
+#if _MSC_VER < 1900
 #define AFNAME(var) __p_ ## var
 #define AFRET(var)  &var
 
@@ -956,6 +1004,7 @@ long* AFNAME(_crtBreakAlloc) (void)
 {
 	return AFRET(_crtBreakAlloc);
 }
+#endif
 
 void __cdecl _CrtSetDbgBlockType( void *pMem, int nBlockUse )
 {
@@ -1505,6 +1554,7 @@ SIZE_T WINAPI XMemSize( PVOID pAddress, DWORD dwAllocAttributes )
 }
 #endif // _X360
 
+#if _MSC_VER < 1900
 #define MAX_LANG_LEN        64  /* max language name length */
 #define MAX_CTRY_LEN        64  /* max country name length */
 #define MAX_MODIFIER_LEN    0   /* max modifier name length - n/a */
@@ -1723,6 +1773,7 @@ namespace _NATIVE_STARTUP_NAMESPACE
     };
 }
 #pragma warning(pop)
+#endif // _MSC_VER < 1900
 
 #endif // _MSC_VER >= 1400
 

@@ -25,7 +25,7 @@ $IgnoreRedundancyWarning	"ON"
 // Common Configuration
 $Configuration
 {
-	$General	[$VS2010]
+	$General	[$VS2010_OR_NEWER]
 	{
 		$TargetName	"$OUTBINNAME"
 	}
@@ -39,6 +39,7 @@ $Configuration
 		$PreprocessorDefinitions			"$BASE;PS3SDK_INSTALLED" [$PS3SDKINSTALLED]
 		$PreprocessorDefinitions			"$BASE;XDK_INSTALLED" [$XDKINSTALLED]
 		$PreprocessorDefinitions			"$BASE;NO_STEAM" [$NO_STEAM]
+		$PreprocessorDefinitions			"$BASE;_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;_CRT_SECURE_NO_WARNINGS" [$VS2026]
 	}
 
 	$Compiler [$WIN32]
@@ -49,6 +50,7 @@ $Configuration
 	$Linker
 	{
 		$AdditionalDependencies				"$BASE shell32.lib user32.lib advapi32.lib gdi32.lib comdlg32.lib ole32.lib" [$WIN32]
+		$AdditionalDependencies				"$BASE legacy_stdio_definitions.lib" [$VS2026]
 		$TargetMachine						"MachineX86 (/MACHINE:X86)"	[$WIN32]
 		$TargetMachine						"MachineX64 (/MACHINE:X64)"	[$WIN64]
 	}

@@ -18,8 +18,8 @@ $Configuration "Debug"
 	$General	
 	{
 		// General
-		$OutputDirectory					".\Debug$PLATSUBDIR"	[!$VS2010]
-		$OutputDirectory					"$OUTLIBDIR"			[$VS2010]
+		$OutputDirectory					".\Debug$PLATSUBDIR"	[!$VS2010_OR_NEWER]
+		$OutputDirectory					"$OUTLIBDIR"			[$VS2010_OR_NEWER]
 		$IntermediateDirectory				".\Debug$PLATSUBDIR"
 		$ExtensionsToDeleteOnClean
 		$BuildLogFile

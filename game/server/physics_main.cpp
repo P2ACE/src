@@ -7,8 +7,10 @@
 
 
 #include "cbase.h"
-#ifdef _WIN32
+#if defined(_WIN32) && (!defined(_MSC_VER) || _MSC_VER < 1900)
 #include "typeinfo.h"
+#elif defined(_WIN32)
+#include <typeinfo>
 // BUGBUG: typeinfo stomps some of the warning settings (in yvals.h)
 #pragma warning(disable:4244)
 #elif POSIX

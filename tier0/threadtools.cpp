@@ -14,6 +14,7 @@
 
 #ifdef PLATFORM_WINDOWS
 	#include <process.h>
+	#include <memory>
 	#ifdef PLATFORM_WINDOWS_PC
 		#include <Mmsystem.h>
 		#pragma comment(lib, "winmm.lib")

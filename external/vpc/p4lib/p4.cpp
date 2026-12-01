@@ -2554,3 +2554,16 @@ const char *CP4::GetLastError()
 {
 	return g_ErrorHandlerUser.GetErrorString();
 }
+
+#if defined(_MSC_VER) && _MSC_VER >= 1900
+#include <stdio.h>
+extern "C" FILE * __cdecl __iob_func( void )
+{
+	static FILE s_iob[3];
+	s_iob[0] = *stdin;
+	s_iob[1] = *stdout;
+	s_iob[2] = *stderr;
+	return s_iob;
+}
+#pragma comment(linker, "/ALTERNATENAME:?_wopen@@YAHPB_WHH@Z=__wopen")
+#endif

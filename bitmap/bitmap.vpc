@@ -53,10 +53,4 @@ $Project "bitmap"
 		$File	"$SRCDIR\public\bitmap\tgaloader.h"
 		$File	"$SRCDIR\public\bitmap\tgawriter.h"
 	}
-
-	$Folder "Link Libraries" [$WIN32]
-	{
-		$File	"$SRCDIR\lib\public\nvtc.lib"
-		$File	"$SRCDIR\lib\public\ATI_Compress_MT_VC8.lib"
-	}
 }

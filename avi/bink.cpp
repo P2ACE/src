@@ -1,24 +1,18 @@
 //====== Copyright 1996-2006, Valve Corporation, All rights reserved. =======
 //
-// Purpose: 
+// Purpose: Bink video playback
 //
 //=============================================================================
 
 #if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 
 #include "avi/ibik.h"
-#if defined( _X360 )
-#	include "bink_x360/bink.h"
-#elif defined( _PS3 )
-#	include "bink_ps3/bink.h"
-#elif defined( LINUX )
-#	include "bink_linux/bink.h"
-#else
-#	include "bink/bink.h"
-#endif
+#include "binkdec_interface.h"
 #include "filesystem.h"
 #include "tier1/strtools.h"
 #include "tier1/utllinkedlist.h"
+#include "tier1/utlbuffer.h"
+#include "tier1/utlvector.h"
 #include "tier1/keyvalues.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imaterialsystem.h"
@@ -28,46 +22,34 @@
 #include "vtf/vtf.h"
 #include "pixelwriter.h"
 #include "tier3/tier3.h"
-#if defined( _X360 )
-#include "snd_dev_xaudio.h"
+
+#if defined( WIN32 ) && !defined( _X360 )
+#pragma warning( disable : 4201 )
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #endif
-#if defined( LINUX )
-#include "SDL_mixer.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <mmsystem.h>
+#pragma warning( default : 4201 )
 #endif
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
-#pragma warning( disable : 4201 )
-
-#define WIN32_LEAN_AND_MEAN
-
-#pragma warning( default : 4201 )
-
-//#define BINK_TRACK_71_ENABLED		// Current movies are in 5.1
-
 #if defined( PLATFORM_X360 )
-	// On 360, we specifically want a linear format so that we aren't swizzling on the CPU every frame.
 	#define BINK_SHADER_IMAGE_FORMAT IMAGE_FORMAT_LINEAR_I8
-	#define BINK_NUMBER_OF_CHANNELS	6		// Up to 5.1
-#elif defined( PLATFORM_PS3 )
-	#define BINK_SHADER_IMAGE_FORMAT IMAGE_FORMAT_I8
-	#define BINK_NUMBER_OF_CHANNELS	8		// Up to 7.1
 #else
 	#define BINK_SHADER_IMAGE_FORMAT IMAGE_FORMAT_I8
-	#define BINK_NUMBER_OF_CHANNELS	6		// Up to 5.1
 #endif
 
 ConVar bink_mat_queue_mode( "bink_mat_queue_mode", "1", 0, "Update bink on mat queue thread if mat_queue_mode is on (if turned off, always update bink on main thread; may cause stalls!)" );
 ConVar bink_try_load_vmt( "bink_try_load_vmt", "0", 0, "Try and load a VMT with the same name as the BIK file to override settings" );
 ConVar bink_use_preallocated_scratch_texture( "bink_use_preallocated_scratch_texture", "1", 0, "Use a pre-allocated VTF instead of creating a new one and deleting it for every texture update. Gameconsole only." );
 
-// don't set volume when using the wave out device.  This will cause changes to the global volume
-// mixer and we can't tell the difference between waveOut setting those and a user doing that.
-// Also bink will set our volume to 25% instead of 100% in that case.
-static bool g_bDisableVolumeChanges = false;
-
-// We don't support the alpha channel in bink files due to dx8.  Can make it work if necessary.
+// We don't support the alpha channel in bink files due to dx8. Can make it work if necessary.
 //#define SUPPORT_BINK_ALPHA
 
 class CBIKMaterial;
@@ -78,28 +60,267 @@ struct PrecachedMovie_t
 	CUtlBuffer	m_MemoryBuffer;
 };
 
-PathTypeFilter_t GetMoviePathFilter()
+static const CUtlBuffer *Bik_GetPrecachedMovieBuffer( const char *pFileName );
+
+static PathTypeFilter_t GetMoviePathFilter()
 {
 	static ConVarRef force_audio_english( "force_audio_english" );
 
 #if defined( _GAMECONSOLE )
 	if ( XBX_IsAudioLocalized() && force_audio_english.GetBool() )
 	{
-		// skip the localized search paths and fall through
 		return FILTER_CULLLOCALIZED_ANY;
 	}
 #else
 	if ( force_audio_english.GetBool() )
 	{
-		// skip the localized search paths and fall through
 		return FILTER_CULLLOCALIZED_ANY;
 	}
 #endif
 
-	// No movies exists inside of zips, all the movies are external
+	// No movies exist inside of zips, all the movies are external
 	return FILTER_CULLPACK;
 }
 
+//-----------------------------------------------------------------------------
+// Custom I/O context for libbinkdec (supports memory buffers and buffered disk)
+//-----------------------------------------------------------------------------
+struct BinkIOContext_t
+{
+	enum { kReadCacheSize = 262144 }; // 256 KB read-ahead cache (BitReader reads 1 byte at a time)
+
+	BinkIOContext_t()
+		: m_pMemBase( NULL )
+		, m_nMemSize( 0 )
+		, m_nMemPos( 0 )
+		, m_hFile( FILESYSTEM_INVALID_HANDLE )
+		, m_pReadCache( NULL )
+		, m_nFilePos( 0 )
+		, m_nFileSize( 0 )
+		, m_nCacheStart( -1 )
+		, m_nCacheValid( 0 )
+		, m_bError( false )
+	{
+	}
+
+	~BinkIOContext_t()
+	{
+		Close();
+	}
+
+	void InitDiskFile( FileHandle_t hFile )
+	{
+		m_hFile = hFile;
+		m_nFilePos = 0;
+		m_nFileSize = ( hFile != FILESYSTEM_INVALID_HANDLE && g_pFullFileSystem ) ? (int64)g_pFullFileSystem->Size( hFile ) : 0;
+		m_nCacheStart = -1;
+		m_nCacheValid = 0;
+		m_bError = false;
+		if ( !m_pReadCache && hFile != FILESYSTEM_INVALID_HANDLE )
+		{
+			m_pReadCache = static_cast< uint8 * >( malloc( kReadCacheSize ) );
+		}
+	}
+
+	void Close()
+	{
+		if ( m_hFile != FILESYSTEM_INVALID_HANDLE && g_pFullFileSystem )
+		{
+			g_pFullFileSystem->Close( m_hFile );
+			m_hFile = FILESYSTEM_INVALID_HANDLE;
+		}
+		if ( m_pReadCache )
+		{
+			free( m_pReadCache );
+			m_pReadCache = NULL;
+		}
+		m_pMemBase = NULL;
+		m_nMemSize = 0;
+		m_nMemPos = 0;
+		m_nFilePos = 0;
+		m_nFileSize = 0;
+		m_nCacheStart = -1;
+		m_nCacheValid = 0;
+	}
+
+	const uint8		*m_pMemBase;
+	size_t			m_nMemSize;
+	size_t			m_nMemPos;
+	FileHandle_t	m_hFile;
+	uint8			*m_pReadCache;
+	int64			m_nFilePos;
+	int64			m_nFileSize;
+	int64			m_nCacheStart;
+	uint32			m_nCacheValid;
+	bool			m_bError;
+
+	static bool BinkIO_Error( void *pUserData )
+	{
+		BinkIOContext_t *pCtx = static_cast< BinkIOContext_t * >( pUserData );
+		return pCtx ? pCtx->m_bError : true;
+	}
+
+	static void BinkIO_Seek( int32_t offset, uint8_t seekDir, void *pUserData )
+	{
+		BinkIOContext_t *pCtx = static_cast< BinkIOContext_t * >( pUserData );
+		if ( !pCtx )
+			return;
+
+		if ( pCtx->m_pMemBase )
+		{
+			int64 nNewPos = 0;
+			if ( seekDir == 0 )			// kSeekStart
+				nNewPos = (int64)offset;
+			else if ( seekDir == 1 )	// kSeekCurrent
+				nNewPos = (int64)pCtx->m_nMemPos + (int64)offset;
+			else if ( seekDir == 2 )	// kSeekEnd
+				nNewPos = (int64)pCtx->m_nMemSize + (int64)offset;
+			else
+			{
+				pCtx->m_bError = true;
+				return;
+			}
+
+			if ( nNewPos < 0 || (uint64)nNewPos > (uint64)pCtx->m_nMemSize )
+			{
+				pCtx->m_bError = true;
+				return;
+			}
+
+			pCtx->m_nMemPos = (size_t)nNewPos;
+			pCtx->m_bError = false;
+			return;
+		}
+
+		if ( pCtx->m_hFile != FILESYSTEM_INVALID_HANDLE && g_pFullFileSystem )
+		{
+			int64 nNewPos = 0;
+			if ( seekDir == 0 )
+				nNewPos = (int64)offset;
+			else if ( seekDir == 1 )
+				nNewPos = pCtx->m_nFilePos + (int64)offset;
+			else if ( seekDir == 2 )
+				nNewPos = pCtx->m_nFileSize + (int64)offset;
+			else
+			{
+				pCtx->m_bError = true;
+				return;
+			}
+
+			if ( nNewPos < 0 || nNewPos > pCtx->m_nFileSize )
+			{
+				pCtx->m_bError = true;
+				return;
+			}
+
+			pCtx->m_nFilePos = nNewPos;
+			pCtx->m_bError = false;
+		}
+		else
+		{
+			pCtx->m_bError = true;
+		}
+	}
+
+	static uint32_t BinkIO_Read( void *pDest, uint32_t nDestSize, void *pUserData )
+	{
+		BinkIOContext_t *pCtx = static_cast< BinkIOContext_t * >( pUserData );
+		if ( !pCtx || !pDest || nDestSize == 0 )
+			return 0;
+
+		if ( pCtx->m_pMemBase )
+		{
+			if ( nDestSize == 1 && pCtx->m_nMemPos < pCtx->m_nMemSize )
+			{
+				*static_cast< uint8 * >( pDest ) = pCtx->m_pMemBase[ pCtx->m_nMemPos++ ];
+				pCtx->m_bError = false;
+				return 1;
+			}
+
+			size_t nAvail = ( pCtx->m_nMemPos < pCtx->m_nMemSize ) ? ( pCtx->m_nMemSize - pCtx->m_nMemPos ) : 0;
+			uint32_t nToRead = ( nDestSize < nAvail ) ? nDestSize : (uint32_t)nAvail;
+			if ( nToRead > 0 )
+			{
+				memcpy( pDest, pCtx->m_pMemBase + pCtx->m_nMemPos, nToRead );
+				pCtx->m_nMemPos += nToRead;
+			}
+			pCtx->m_bError = ( nToRead < nDestSize );
+			return nToRead;
+		}
+
+		if ( pCtx->m_hFile != FILESYSTEM_INVALID_HANDLE && g_pFullFileSystem )
+		{
+			// Fast path: serve directly out of our 256 KB read-ahead cache
+			if ( pCtx->m_pReadCache &&
+				 pCtx->m_nCacheStart >= 0 &&
+				 pCtx->m_nFilePos >= pCtx->m_nCacheStart &&
+				 pCtx->m_nFilePos + (int64)nDestSize <= pCtx->m_nCacheStart + (int64)pCtx->m_nCacheValid )
+			{
+				if ( nDestSize == 1 )
+				{
+					*static_cast< uint8 * >( pDest ) = pCtx->m_pReadCache[ pCtx->m_nFilePos - pCtx->m_nCacheStart ];
+					pCtx->m_nFilePos++;
+					pCtx->m_bError = false;
+					return 1;
+				}
+				memcpy( pDest, pCtx->m_pReadCache + ( pCtx->m_nFilePos - pCtx->m_nCacheStart ), nDestSize );
+				pCtx->m_nFilePos += nDestSize;
+				pCtx->m_bError = false;
+				return nDestSize;
+			}
+
+			if ( pCtx->m_pReadCache )
+			{
+				uint32_t nTotalRead = 0;
+				uint8 *pOut = static_cast< uint8 * >( pDest );
+				while ( nTotalRead < nDestSize )
+				{
+					if ( pCtx->m_nCacheStart < 0 ||
+						 pCtx->m_nFilePos < pCtx->m_nCacheStart ||
+						 pCtx->m_nFilePos >= pCtx->m_nCacheStart + (int64)pCtx->m_nCacheValid )
+					{
+						g_pFullFileSystem->Seek( pCtx->m_hFile, (int)pCtx->m_nFilePos, FILESYSTEM_SEEK_HEAD );
+						int nFilled = g_pFullFileSystem->Read( pCtx->m_pReadCache, kReadCacheSize, pCtx->m_hFile );
+						if ( nFilled <= 0 )
+						{
+							pCtx->m_nCacheStart = -1;
+							pCtx->m_nCacheValid = 0;
+							break;
+						}
+						pCtx->m_nCacheStart = pCtx->m_nFilePos;
+						pCtx->m_nCacheValid = (uint32)nFilled;
+					}
+
+					uint32_t nAvail = (uint32_t)( ( pCtx->m_nCacheStart + (int64)pCtx->m_nCacheValid ) - pCtx->m_nFilePos );
+					uint32_t nChunk = ( nDestSize - nTotalRead < nAvail ) ? ( nDestSize - nTotalRead ) : nAvail;
+					memcpy( pOut + nTotalRead, pCtx->m_pReadCache + ( pCtx->m_nFilePos - pCtx->m_nCacheStart ), nChunk );
+					pCtx->m_nFilePos += nChunk;
+					nTotalRead += nChunk;
+				}
+				pCtx->m_bError = ( nTotalRead < nDestSize );
+				return nTotalRead;
+			}
+
+			g_pFullFileSystem->Seek( pCtx->m_hFile, (int)pCtx->m_nFilePos, FILESYSTEM_SEEK_HEAD );
+			int nRead = g_pFullFileSystem->Read( pDest, (int)nDestSize, pCtx->m_hFile );
+			if ( nRead < 0 )
+			{
+				pCtx->m_bError = true;
+				return 0;
+			}
+			pCtx->m_nFilePos += nRead;
+			pCtx->m_bError = ( (uint32_t)nRead < nDestSize );
+			return (uint32_t)nRead;
+		}
+
+		pCtx->m_bError = true;
+		return 0;
+	}
+};
+
+//-----------------------------------------------------------------------------
+// Texture regenerators for Y, (A), Cr, Cb planes
+//-----------------------------------------------------------------------------
 class CBIKMaterialYTextureRegenerator : public ITextureRegenerator
 {
 public:
@@ -110,7 +331,6 @@ public:
 		m_nSourceHeight = nHeight;
 	}
 
-	// Inherited from ITextureRegenerator
 	virtual void RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect );
 	virtual void Release();
 
@@ -134,7 +354,6 @@ public:
 		m_nSourceHeight = nHeight;
 	}
 
-	// Inherited from ITextureRegenerator
 	virtual void RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect );
 	virtual void Release();
 
@@ -158,7 +377,6 @@ public:
 		m_nSourceHeight = nHeight;
 	}
 
-	// Inherited from ITextureRegenerator
 	virtual void RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect );
 	virtual void Release();
 
@@ -166,7 +384,7 @@ public:
 	virtual IVTFTexture *GetPreallocatedScratchTexture();
 
 private:
-	CBIKMaterial	 *m_pBIKMaterial;
+	CBIKMaterial	*m_pBIKMaterial;
 	int				m_nSourceWidth;
 	int				m_nSourceHeight;
 };
@@ -181,7 +399,6 @@ public:
 		m_nSourceHeight = nHeight;
 	}
 
-	// Inherited from ITextureRegenerator
 	virtual void RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect );
 	virtual void Release();
 
@@ -189,64 +406,46 @@ public:
 	virtual IVTFTexture *GetPreallocatedScratchTexture();
 
 private:
-	CBIKMaterial	 *m_pBIKMaterial;
+	CBIKMaterial	*m_pBIKMaterial;
 	int				m_nSourceWidth;
 	int				m_nSourceHeight;
 };
 
 //-----------------------------------------------------------------------------
-//
-// Class used to associated BIK files with IMaterials
-//
+// Class used to associate BIK files with IMaterials
 //-----------------------------------------------------------------------------
 class CBIKMaterial
 {
 public:
 	CBIKMaterial();
 
-	// Initializes, shuts down the material
 	bool Init( const char *pMaterialName, const char *pFileName, const char *pPathID, int flags );
 	bool Shutdown();
 
-	// Keeps the frames updated
-	// Work is actually done by UpdateInternal, either on the main thread or on the mat queue thread
 	bool Update( void );
-
-	// Call this in a loop that does nothing or something minor right before calling SwapBuffers.
 	bool ReadyForSwap();
 
-	// Returns the material
 	IMaterial *GetMaterial();
-
-	// Returns the texcoord range
 	void GetTexCoordRange( float *pMaxU, float *pMaxV );
-
-	// Returns the frame size of the BIK (stored in a subrect of the material itself)
 	void GetFrameSize( int *pWidth, int *pHeight );
 
-	// Returns the frame rate/count of the BIK
 	int GetFrame( void );
 	int GetFrameRate( void );
 	int GetFrameCount( void );
 
-	// Sets the frame for an BIK material (use instead of SetTime)
 	void SetFrame( float flFrame );
 	void SetLooping( bool bLoops = true ) { m_bLoops = bLoops; }
 
 	void Pause( void );
 	void Unpause( void );
 
-	// Access cached frame information (takes a mutex; safe to call any time, but may be a frame delayed)
 	bool IsVideoFinished();
-
-	IVTFTexture * GetScratchVTFTexture() { return m_pScratchTexture; }
+	IVTFTexture *GetScratchVTFTexture() { return m_pScratchTexture; }
 
 	void UpdateVolume();
-
 	bool IsMovieResidentInMemory();
 
 private:
-
 	friend class CBIKMaterialYTextureRegenerator;
 #ifdef SUPPORT_BINK_ALPHA
 	friend class CBIKMaterialATextureRegenerator;
@@ -254,53 +453,70 @@ private:
 	friend class CBIKMaterialCrTextureRegenerator;
 	friend class CBIKMaterialCbTextureRegenerator;
 
-	// Initializes, shuts down the procedural texture
 	void CreateProceduralTextures( const char *pTextureName );
 	void DestroyProceduralTexture( CTextureReference &texture );
 	void DestroyProceduralTextures();
 
-	// Initializes, shuts down the procedural material
 	void CreateProceduralMaterial( const char *pMaterialName );
 	void DestroyProceduralMaterial();
 
-	// Initializes, shuts down the video stream
-	void CreateVideoStream( );
-	void DestroyVideoStream( );
+	void InitAudio();
+	void DestroyAudio();
+	void ResetAudio();
+	void SubmitAudioFrame();
 
-	// Performs the actual bink texture update, either on the mat queue thread or on the main thread
 	void UpdateInternal();
-
 	void UpdateCurrentFrameIndex();
-	
-	// Performs the actual bink frame set operation
 	void SetFrameInternal( int nFrame );
 
-	void SetTracks();
-
-	CMaterialReference m_Material;
-	CTextureReference m_TextureY;
+	CMaterialReference	m_Material;
+	CTextureReference	m_TextureY;
 #ifdef SUPPORT_BINK_ALPHA
-	CTextureReference m_TextureA;
+	CTextureReference	m_TextureA;
 #endif
-	CTextureReference m_TextureCr;
-	CTextureReference m_TextureCb;
+	CTextureReference	m_TextureCr;
+	CTextureReference	m_TextureCb;
 
-	HBINK m_pHBINK;
+	bdec_decoder_t		*m_pDecoder;
+	bdec_video_plane_t	m_Planes[4];	// [0]=Y, [1]=Cb(U), [2]=Cr(V), [3]=A
+	BinkIOContext_t		m_IOContext;
+	CUtlBuffer			m_OwnedPreloadBuffer;
 
-	BINKFRAMEBUFFERS m_buffers;
+	int					m_nFlags;
+	bool				m_bResidentInMemory;
+	bool				m_bHasAlpha;
 
-	int m_nBinkFlags;
+	int					m_nBIKWidth;
+	int					m_nBIKHeight;
 
-	int m_nBIKWidth;
-	int m_nBIKHeight;
+	int					m_nFrameRate;
+	int					m_nFrameCount;
+	int					m_nCurrentFrame;
+	int					m_nLastDecodedFrame;
 
-	int m_nFrameRate;
-	int m_nFrameCount;
+	double				m_flFrameTime;
+	double				m_flNextFrameTime;
+	double				m_flPauseStartTime;
+	bool				m_bStarted;
+	bool				m_bPaused;
+	bool				m_bLoops;
+	bool				m_bShutdown;
 
-	int m_nCurrentFrame;
+	float				m_flVolume;
 
-	bool m_bLoops;
-	bool m_bShutdown;
+#if defined( WIN32 ) && !defined( _X360 )
+	enum { NUM_AUDIO_BUFFERS = 16 };
+	struct AudioSlot_t
+	{
+		WAVEHDR				m_Header;
+		CUtlVector< int16 >	m_PcmData;
+	};
+	HWAVEOUT						m_hWaveOut;
+	AudioSlot_t						m_AudioSlots[ NUM_AUDIO_BUFFERS ];
+	int								m_nNextAudioSlot;
+	CUtlVector< bdec_audio_info_t >	m_AudioTrackInfos;
+	CUtlVector< float >				m_AudioMixBuffer;
+#endif
 
 	CBIKMaterialYTextureRegenerator m_YTextureRegenerator;
 #ifdef SUPPORT_BINK_ALPHA
@@ -309,78 +525,74 @@ private:
 	CBIKMaterialCrTextureRegenerator m_CrTextureRegenerator;
 	CBIKMaterialCbTextureRegenerator m_CbTextureRegenerator;
 
-	// CTexture::Download() will make a temp copy in a scratch texture every time we update the Bink textures,
-	// so use this instead of re-allocating the scratch texture on every update (4 times per frame per bink movie)	
-	IVTFTexture *m_pScratchTexture;
+	IVTFTexture			*m_pScratchTexture;
 
-	// Since bink can be updated on the mat queue thread, we need to protect internal class state
-	CThreadFastMutex m_BinkUpdateMutex;
-	CThreadFastMutex m_BinkFrameCountMutex;
-
-	// The number of outstanding calls to UpdateInternal (gets incremented on Update() and decremented when UpdateInternal() is finished
-	int m_nQueuedUpdateCount;
-
-#if IsPlatformPS3()
-	// Indicates if we have to resume the prefetches, and if yes, when.
-	enum PrefetchResumeMode_t
-	{
-		PRM_NO_RESUME_NECESSARY,				// Used if the movie is in memory
-		PRM_RESUME_AT_END_OF_FIRST_FRAME,		// Used if the movie is preloaded
-		PRM_RESUME_AT_END_OF_MOVIE				// Used if the movie is streamed
-	};
-	PrefetchResumeMode_t m_ResumeMode;
-#endif
+	CThreadFastMutex	m_BinkUpdateMutex;
+	CThreadFastMutex	m_BinkFrameCountMutex;
+	int					m_nQueuedUpdateCount;
 };
 
 //-----------------------------------------------------------------------------
-// Inherited from ITextureRegenerator
+// Helper to copy a decoded plane into a procedural I8 VTF texture
 //-----------------------------------------------------------------------------
-void CBIKMaterialYTextureRegenerator::RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect )
+static void CopyPlaneToVTF( IVTFTexture *pVTFTexture, const bdec_video_plane_t &plane, int nSourceWidth, int nSourceHeight, unsigned char ucFallbackFill )
 {
-	int nWidth = m_nSourceWidth;
-	int nHeight = m_nSourceHeight;
-	unsigned char *pYData = NULL;
-	int nBytes = 0;
-	int y;
-	CPixelWriter pixelWriter;
-	int nBufferPitch = 0;
-
-	// Error condition
-	if ( (pVTFTexture->FrameCount() > 1) || (pVTFTexture->FaceCount() > 1) || (pVTFTexture->MipCount() > 1) || (pVTFTexture->Depth() > 1) )
+	if ( ( pVTFTexture->FrameCount() > 1 ) || ( pVTFTexture->FaceCount() > 1 ) || ( pVTFTexture->MipCount() > 1 ) || ( pVTFTexture->Depth() > 1 ) )
 	{
-		goto BIKMaterialError;
+		memset( pVTFTexture->ImageData(), ucFallbackFill, pVTFTexture->ComputeTotalSize() );
+		return;
 	}
-
-	pYData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].YPlane.Buffer;
-	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].YPlane.BufferPitch;
 
 	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
 	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
-	Assert( pVTFTexture->Width() >= m_nSourceWidth );
-	Assert( pVTFTexture->Height() >= m_nSourceHeight );
+	Assert( pVTFTexture->Width() >= nSourceWidth );
+	Assert( pVTFTexture->Height() >= nSourceHeight );
 
-	// Set up the pixel writer to write into the VTF texture
+	CPixelWriter pixelWriter;
 	pixelWriter.SetPixelMemory( pVTFTexture->Format(), pVTFTexture->ImageData(), pVTFTexture->RowSizeInBytes( 0 ) );
 
-	for ( y = 0; y < nHeight; ++y )
+	if ( !plane.data || plane.pitch == 0 )
 	{
-		pixelWriter.Seek( 0, y );
-		memcpy( pixelWriter.GetCurrentPixel(), pYData, nWidth );
-		pYData += nBufferPitch;
+		for ( int y = 0; y < nSourceHeight; ++y )
+		{
+			pixelWriter.Seek( 0, y );
+			memset( pixelWriter.GetCurrentPixel(), ucFallbackFill, nSourceWidth );
+		}
+		return;
 	}
 
-	return;
+	int nCopyWidth = ( plane.width < (uint32_t)nSourceWidth ) ? (int)plane.width : nSourceWidth;
+	int nCopyHeight = ( plane.height < (uint32_t)nSourceHeight ) ? (int)plane.height : nSourceHeight;
 
-BIKMaterialError:
-	nBytes = pVTFTexture->ComputeTotalSize();
-	memset( pVTFTexture->ImageData(), 0xFF, nBytes );
-	return;
+	const unsigned char *pSrc = plane.data;
+	for ( int y = 0; y < nCopyHeight; ++y )
+	{
+		pixelWriter.Seek( 0, y );
+		memcpy( pixelWriter.GetCurrentPixel(), pSrc, nCopyWidth );
+		if ( nCopyWidth < nSourceWidth )
+		{
+			memset( pixelWriter.GetCurrentPixel() + nCopyWidth, ucFallbackFill, nSourceWidth - nCopyWidth );
+		}
+		pSrc += plane.pitch;
+	}
+	for ( int y = nCopyHeight; y < nSourceHeight; ++y )
+	{
+		pixelWriter.Seek( 0, y );
+		memset( pixelWriter.GetCurrentPixel(), ucFallbackFill, nSourceWidth );
+	}
 }
 
+//-----------------------------------------------------------------------------
+// Y Plane Regenerator (m_Planes[0])
+//-----------------------------------------------------------------------------
+void CBIKMaterialYTextureRegenerator::RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect )
+{
+	CopyPlaneToVTF( pVTFTexture, m_pBIKMaterial->m_Planes[0], m_nSourceWidth, m_nSourceHeight, 0x10 );
+}
 
-IVTFTexture *CBIKMaterialYTextureRegenerator::GetPreallocatedScratchTexture() 
-{ 
-	return m_pBIKMaterial->GetScratchVTFTexture(); 
+IVTFTexture *CBIKMaterialYTextureRegenerator::GetPreallocatedScratchTexture()
+{
+	return m_pBIKMaterial->GetScratchVTFTexture();
 }
 
 void CBIKMaterialYTextureRegenerator::Release()
@@ -389,62 +601,16 @@ void CBIKMaterialYTextureRegenerator::Release()
 
 #ifdef SUPPORT_BINK_ALPHA
 //-----------------------------------------------------------------------------
-// Inherited from ITextureRegenerator
+// Alpha Plane Regenerator (m_Planes[3])
 //-----------------------------------------------------------------------------
 void CBIKMaterialATextureRegenerator::RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect )
 {
-	CPixelWriter pixelWriter;
-	int nBufferPitch = 0;
-
-	// Error condition
-	if ( (pVTFTexture->FrameCount() > 1) || (pVTFTexture->FaceCount() > 1) || (pVTFTexture->MipCount() > 1) || (pVTFTexture->Depth() > 1) )
-	{
-		goto BIKMaterialError;
-	}
-
-	unsigned char *pAData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].APlane.Buffer;
-	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].APlane.BufferPitch;
-
-	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
-	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
-	Assert( pVTFTexture->Width() >= m_nSourceWidth );
-	Assert( pVTFTexture->Height() >= m_nSourceHeight );
-
-	// Set up the pixel writer to write into the VTF texture
-	pixelWriter.SetPixelMemory( pVTFTexture->Format(), pVTFTexture->ImageData(), pVTFTexture->RowSizeInBytes( 0 ) );
-
-	int nWidth = m_nSourceWidth;
-	int nHeight = m_nSourceHeight;
-	int y;
-	if( pAData )
-	{
-		for ( y = 0; y < nHeight; ++y )
-		{
-			pixelWriter.Seek( 0, y );
-			memcpy( pixelWriter.GetCurrentPixel(), pAData, nWidth );
-			pAData += nBufferPitch;
-		}
-	}
-	else
-	{
-		for ( y = 0; y < nHeight; ++y )
-		{
-			pixelWriter.Seek( 0, y );
-			memset( pixelWriter.GetCurrentPixel(), 255, nWidth );
-		}
-	}
-
-	return;
-
-BIKMaterialError:
-	int nBytes = pVTFTexture->ComputeTotalSize();
-	memset( pVTFTexture->ImageData(), 0xFF, nBytes );
-	return;
+	CopyPlaneToVTF( pVTFTexture, m_pBIKMaterial->m_Planes[3], m_nSourceWidth, m_nSourceHeight, 0xFF );
 }
 
-IVTFTexture *CBIKMaterialATextureRegenerator::GetPreallocatedScratchTexture() 
-{ 
-	return m_pBIKMaterial->GetScratchVTFTexture(); 
+IVTFTexture *CBIKMaterialATextureRegenerator::GetPreallocatedScratchTexture()
+{
+	return m_pBIKMaterial->GetScratchVTFTexture();
 }
 
 void CBIKMaterialATextureRegenerator::Release()
@@ -453,52 +619,17 @@ void CBIKMaterialATextureRegenerator::Release()
 #endif
 
 //-----------------------------------------------------------------------------
-// Inherited from ITextureRegenerator
+// Cr (V) Plane Regenerator (m_Planes[2])
+// Note: libbinkdec outputs FFmpeg YUV420P order: [0]=Y, [1]=Cb(U), [2]=Cr(V), [3]=A
 //-----------------------------------------------------------------------------
 void CBIKMaterialCrTextureRegenerator::RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect )
 {
-	int nWidth = m_nSourceWidth;
-	int nHeight = m_nSourceHeight;
-	unsigned char *pCrData = NULL;
-	CPixelWriter pixelWriter;
-	int nBufferPitch = 0;
-
-	// Error condition
-	if ( (pVTFTexture->FrameCount() > 1) || (pVTFTexture->FaceCount() > 1) || (pVTFTexture->MipCount() > 1) || (pVTFTexture->Depth() > 1) )
-	{
-		goto BIKMaterialError;
-	}
-
-	pCrData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cRPlane.Buffer;
-	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cRPlane.BufferPitch;
-
-	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
-	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
-	Assert( pVTFTexture->Width() >= m_nSourceWidth );
-	Assert( pVTFTexture->Height() >= m_nSourceHeight );
-
-	// Set up the pixel writer to write into the VTF texture
-	pixelWriter.SetPixelMemory( pVTFTexture->Format(), pVTFTexture->ImageData(), pVTFTexture->RowSizeInBytes( 0 ) );
-
-	int y;
-	for ( y = 0; y < nHeight; ++y )
-	{
-		pixelWriter.Seek( 0, y );
-		memcpy( pixelWriter.GetCurrentPixel(), pCrData, nWidth );
-		pCrData += nBufferPitch;
-	}
-
-	return;
-
-BIKMaterialError:
-	int nBytes = pVTFTexture->ComputeTotalSize();
-	memset( pVTFTexture->ImageData(), 0xFF, nBytes );
-	return;
+	CopyPlaneToVTF( pVTFTexture, m_pBIKMaterial->m_Planes[2], m_nSourceWidth, m_nSourceHeight, 0x80 );
 }
 
-IVTFTexture *CBIKMaterialCrTextureRegenerator::GetPreallocatedScratchTexture() 
-{ 
-	return m_pBIKMaterial->GetScratchVTFTexture(); 
+IVTFTexture *CBIKMaterialCrTextureRegenerator::GetPreallocatedScratchTexture()
+{
+	return m_pBIKMaterial->GetScratchVTFTexture();
 }
 
 void CBIKMaterialCrTextureRegenerator::Release()
@@ -506,52 +637,16 @@ void CBIKMaterialCrTextureRegenerator::Release()
 }
 
 //-----------------------------------------------------------------------------
-// Inherited from ITextureRegenerator
+// Cb (U) Plane Regenerator (m_Planes[1])
 //-----------------------------------------------------------------------------
 void CBIKMaterialCbTextureRegenerator::RegenerateTextureBits( ITexture *pTexture, IVTFTexture *pVTFTexture, Rect_t *pRect )
 {
-	int nWidth = m_nSourceWidth;
-	int nHeight = m_nSourceHeight;
-	unsigned char *pCbData = NULL;
-	CPixelWriter pixelWriter;
-	int nBufferPitch = 0;
-
-	// Error condition
-	if ( (pVTFTexture->FrameCount() > 1) || (pVTFTexture->FaceCount() > 1) || (pVTFTexture->MipCount() > 1) || (pVTFTexture->Depth() > 1) )
-	{
-		goto BIKMaterialError;
-	}
-
-	pCbData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cBPlane.Buffer;
-	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cBPlane.BufferPitch;
-
-	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
-	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
-	Assert( pVTFTexture->Width() >= m_nSourceWidth );
-	Assert( pVTFTexture->Height() >= m_nSourceHeight );
-
-	// Set up the pixel writer to write into the VTF texture
-	pixelWriter.SetPixelMemory( pVTFTexture->Format(), pVTFTexture->ImageData(), pVTFTexture->RowSizeInBytes( 0 ) );
-
-	int y;
-	for ( y = 0; y < nHeight; ++y )
-	{
-		pixelWriter.Seek( 0, y );
-		memcpy( pixelWriter.GetCurrentPixel(), pCbData, nWidth );
-		pCbData += nBufferPitch;
-	}
-
-	return;
-
-BIKMaterialError:
-	int nBytes = pVTFTexture->ComputeTotalSize();
-	memset( pVTFTexture->ImageData(), 0xFF, nBytes );
-	return;
+	CopyPlaneToVTF( pVTFTexture, m_pBIKMaterial->m_Planes[1], m_nSourceWidth, m_nSourceHeight, 0x80 );
 }
 
-IVTFTexture *CBIKMaterialCbTextureRegenerator::GetPreallocatedScratchTexture() 
-{ 
-	return m_pBIKMaterial->GetScratchVTFTexture(); 
+IVTFTexture *CBIKMaterialCbTextureRegenerator::GetPreallocatedScratchTexture()
+{
+	return m_pBIKMaterial->GetScratchVTFTexture();
 }
 
 void CBIKMaterialCbTextureRegenerator::Release()
@@ -563,16 +658,35 @@ void CBIKMaterialCbTextureRegenerator::Release()
 //-----------------------------------------------------------------------------
 CBIKMaterial::CBIKMaterial()
 {
-	m_pHBINK = NULL;
-	Q_memset( &m_buffers, 0, sizeof( m_buffers ) );
+	m_pDecoder = NULL;
+	Q_memset( m_Planes, 0, sizeof( m_Planes ) );
+	m_nFlags = 0;
+	m_bResidentInMemory = false;
+	m_bHasAlpha = false;
+	m_nBIKWidth = 0;
+	m_nBIKHeight = 0;
+	m_nFrameRate = 30;
+	m_nFrameCount = 0;
+	m_nCurrentFrame = 0;
+	m_nLastDecodedFrame = -1;
+	m_flFrameTime = 1.0 / 30.0;
+	m_flNextFrameTime = 0.0;
+	m_flPauseStartTime = 0.0;
+	m_bStarted = false;
+	m_bPaused = false;
 	m_bLoops = false;
-	m_nQueuedUpdateCount = 0;
 	m_bShutdown = false;
-#if IsPlatformPS3()
-	m_ResumeMode = PRM_NO_RESUME_NECESSARY;
-#endif
+	m_flVolume = 1.0f;
 	m_pScratchTexture = NULL;
-	m_nBinkFlags = 0;
+	m_nQueuedUpdateCount = 0;
+#if defined( WIN32 ) && !defined( _X360 )
+	m_hWaveOut = NULL;
+	m_nNextAudioSlot = 0;
+	for ( int i = 0; i < NUM_AUDIO_BUFFERS; ++i )
+	{
+		Q_memset( &m_AudioSlots[i].m_Header, 0, sizeof( WAVEHDR ) );
+	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -580,7 +694,6 @@ CBIKMaterial::CBIKMaterial()
 //-----------------------------------------------------------------------------
 bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const char *pPathID, int flags )
 {
-	// Determine the full path name of the BIK
 	char pBIKFileName[ 512 ];
 	char pFullBIKFileName[ 512 ];
 	Q_snprintf( pBIKFileName, sizeof( pBIKFileName ), "%s", pFileName );
@@ -589,79 +702,64 @@ bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const
 	PathTypeQuery_t pathType;
 	if ( !g_pFullFileSystem->RelativePathToFullPath( pBIKFileName, pPathID, pFullBIKFileName, sizeof( pFullBIKFileName ), GetMoviePathFilter(), &pathType ) )
 	{
-		// A file by that name was not found
 		Assert( 0 );
 		return false;
 	}
-	
-	//Msg( "BinkOpen( %s )\n", pFullBIKFileName );
 
-	U32 binkFlags = BINKNOFRAMEBUFFERS | BINKSNDTRACK;
+	m_nFlags = flags;
+	m_bResidentInMemory = false;
 
-	if ( flags & BIK_PRELOAD )
+	const CUtlBuffer *pPrecachedBuf = Bik_GetPrecachedMovieBuffer( pFullBIKFileName );
+	if ( pPrecachedBuf && pPrecachedBuf->Base() )
 	{
-		binkFlags |= BINKPRELOADALL;
+		m_IOContext.m_pMemBase = static_cast< const uint8 * >( pPrecachedBuf->Base() );
+		m_IOContext.m_nMemSize = ( pPrecachedBuf->TellPut() > 0 ) ? (size_t)pPrecachedBuf->TellPut() : (size_t)pPrecachedBuf->Size();
+		m_IOContext.m_nMemPos = 0;
+		m_bResidentInMemory = true;
+	}
+	else if ( ( flags & BIK_PRELOAD ) != 0 )
+	{
+		if ( g_pFullFileSystem->ReadFile( pFullBIKFileName, NULL, m_OwnedPreloadBuffer ) )
+		{
+			m_IOContext.m_pMemBase = static_cast< const uint8 * >( m_OwnedPreloadBuffer.Base() );
+			m_IOContext.m_nMemSize = ( m_OwnedPreloadBuffer.TellPut() > 0 ) ? (size_t)m_OwnedPreloadBuffer.TellPut() : (size_t)m_OwnedPreloadBuffer.Size();
+			m_IOContext.m_nMemPos = 0;
+			m_bResidentInMemory = true;
+		}
 	}
 
-	if ( ( flags & BIK_NO_AUDIO ) != 0 )
+	if ( !m_IOContext.m_pMemBase )
 	{
-		// No audio
-		BinkSetSoundTrack( 0, 0 );
-	}
-	else
-	{
-#if BINK_NUMBER_OF_CHANNELS == 8
-		// Settings for 7.1
-		//	Track ID 0 - A stereo track containing the front left and front right channels. 
-		//	Track ID 1 - A mono track containing the center channel. 
-		//	Track ID 2 - A mono track containing the sub-woofer channel. 
-		//	Track ID 3 - A stereo track containing the back left and back right channels. 
-		//	Track ID 4 - A stereo track containing the side left and side right channels.
-		U32 TrackIDsToPlay[ 5 ] = { 0, 1, 2, 3, 4 };
-		BinkSetSoundTrack( 5, TrackIDsToPlay );
-#elif defined(LINUX)
-		U32 TrackIDsToPlay[ 2 ] = { 0, 1 };
-		BinkSetSoundTrack( 2, TrackIDsToPlay );
-#else
-		// Setting 8 channels may not seem to make the X360 implementation of Bink happy. Use 4 tracks for the 6 channels.
-		U32 TrackIDsToPlay[ 4 ] = { 0, 1, 2, 3 };
-		BinkSetSoundTrack( 4, TrackIDsToPlay );
-#endif
+		FileHandle_t hFile = g_pFullFileSystem->Open( pFullBIKFileName, "rb" );
+		if ( hFile == FILESYSTEM_INVALID_HANDLE )
+		{
+			Assert( 0 );
+			return false;
+		}
+		m_IOContext.InitDiskFile( hFile );
 	}
 
-	// perhaps already in memory
-	void *pBinkInMemory = g_pBIK->GetPrecachedMovie( pFullBIKFileName );
-	if ( pBinkInMemory )
+	m_pDecoder = bdec_decoder_new();
+	if ( !m_pDecoder )
 	{
-		binkFlags &= ~BINKPRELOADALL;
-		binkFlags |= BINKFROMMEMORY;
+		m_IOContext.Close();
+		m_OwnedPreloadBuffer.Purge();
+		return false;
 	}
 
-#if IsPlatformPS3()
-	if ( ( binkFlags & BINKFROMMEMORY ) != 0 )
-	{
-		m_ResumeMode = PRM_NO_RESUME_NECESSARY;					// No issue with prefetching in this case
-	}
-	else if ( ( binkFlags & BINKPRELOADALL ) != 0 )
-	{
-		g_pFullFileSystem->SuspendPrefetches( "Bink movie is going to be preloaded." );	// At the end of the first frame, the movie should be loaded
-		m_ResumeMode = PRM_RESUME_AT_END_OF_FIRST_FRAME;								// prefetches can restart after that. So we can continue prefetching during the movie.
-	}
-	else
-	{
-		// This is the streamed mode
-		g_pFullFileSystem->SuspendPrefetches( "Bink movie is going to be streamed.");	// As it is streamed, suspend all prefetches until the end
-		m_ResumeMode = PRM_RESUME_AT_END_OF_MOVIE;										// to avoid stuttering while playing the movie
-	}
-#endif
+	bdec_file_io_t io;
+	io.error = &BinkIOContext_t::BinkIO_Error;
+	io.seek  = &BinkIOContext_t::BinkIO_Seek;
+	io.read  = &BinkIOContext_t::BinkIO_Read;
 
-	m_nBinkFlags = binkFlags;
-
-	m_pHBINK = BinkOpen( pBinkInMemory ? (const char *)pBinkInMemory : pFullBIKFileName, binkFlags );
-	if ( !m_pHBINK )
+	if ( !bdec_open_file( m_pDecoder, io, &m_IOContext ) )
 	{
-		// The file was unable to be opened
 		Assert( 0 );
+		bdec_decoder_free( m_pDecoder );
+		m_pDecoder = NULL;
+
+		m_IOContext.Close();
+		m_OwnedPreloadBuffer.Purge();
 
 		m_nBIKWidth = 64;
 		m_nBIKHeight = 64;
@@ -671,25 +769,30 @@ bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const
 		return false;
 	}
 
-	SetTracks();
+	uint32_t nWidth = 0;
+	uint32_t nHeight = 0;
+	bool bTransparent = false;
+	bdec_get_info( m_pDecoder, &nWidth, &nHeight, &bTransparent );
 
-	// Get BIK size
-	m_nBIKWidth = m_pHBINK->Width;
-	m_nBIKHeight = m_pHBINK->Height;
+	m_nBIKWidth = (int)nWidth;
+	m_nBIKHeight = (int)nHeight;
+	m_bHasAlpha = bTransparent;
 
-	m_nFrameRate = (int)( (float)m_pHBINK->FrameRate / (float)m_pHBINK->FrameRateDiv );
-	m_nFrameCount = m_pHBINK->Frames;
+	float flFrameRate = bdec_get_frame_rate( m_pDecoder );
+	float flFrameTime = bdec_get_frame_time( m_pDecoder );
+	m_nFrameRate = ( flFrameRate > 0.0f ) ? (int)( flFrameRate + 0.5f ) : 30;
+	m_flFrameTime = ( flFrameTime > 0.0f ) ? (double)flFrameTime : ( 1.0 / 30.0 );
+	m_nFrameCount = (int)bdec_get_frame_count( m_pDecoder );
 	m_nCurrentFrame = 0;
-	CreateVideoStream();
+	m_nLastDecodedFrame = -1;
+	m_bStarted = false;
+	m_bPaused = false;
+	m_flNextFrameTime = 0.0;
 
-	// Now we can properly setup out regenerators
 	m_YTextureRegenerator.SetParentMaterial( this, m_nBIKWidth, m_nBIKHeight );
 #ifdef SUPPORT_BINK_ALPHA
-	m_ATextureRegenerator.SetParentMaterial( this, m_nBIKWidth, m_nBIKHeight);
+	m_ATextureRegenerator.SetParentMaterial( this, m_nBIKWidth, m_nBIKHeight );
 #endif
-	// The Cr and Cb display textures are always HALF the res of the Y/A textures.
-	// However, the bink framebuffers which get decompressed have their own alignment requirements that may cause them to
-	// be slightly larger.  In such a case, we only use this smaller sub-rect (the rest may be invalid)
 	m_CrTextureRegenerator.SetParentMaterial( this, m_nBIKWidth >> 1, m_nBIKHeight >> 1 );
 	m_CbTextureRegenerator.SetParentMaterial( this, m_nBIKWidth >> 1, m_nBIKHeight >> 1 );
 
@@ -699,231 +802,253 @@ bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const
 	SetLooping( ( flags & BIK_LOOP ) != 0 );
 
 	UpdateVolume();
+	InitAudio();
 
 	return true;
 }
 
-#if PLATFORM_X360
-// After trying without success to have a the same setup between PC, PS3 and X360,
-// I ended up creating specific version for each to make Bink work in all cases.
-
-// Talking with Bink support, they said that the model to follow should be the X360 model.
-// I.e. each call is listing the number of channels in the track, instead of listing all channels.
-// I did not test it though, and it still seems to be a flaw in their API.
-// The other model (X360 following the PS3 model mixed with X360) does not work.
-void CBIKMaterial::SetTracks()
+//-----------------------------------------------------------------------------
+// Windows waveOut audio streaming (Win32 / Win64, downmixes multi-track 5.1 to stereo)
+//-----------------------------------------------------------------------------
+void CBIKMaterial::InitAudio()
 {
-	U32 bins[ 2 ];
+#if defined( WIN32 ) && !defined( _X360 )
+	if ( !m_pDecoder || ( m_nFlags & BIK_NO_AUDIO ) != 0 )
+		return;
 
-	// front LR
-	bins[ 0 ] = 0;			// 0 is front left on XAudio
-	bins[ 1 ] = 1;			// 1 is front right on XAudio
-	BinkSetMixBins( m_pHBINK, 0, bins, 2 );
+	uint32_t nTracks = bdec_get_audio_track_count( m_pDecoder );
+	if ( nTracks == 0 )
+		return;
 
-	// center
-	bins [ 0 ] = 2;			// 2 is center on XAudio
-	BinkSetMixBins( m_pHBINK, 1, bins, 1 );
+	m_AudioTrackInfos.SetCount( nTracks );
+	for ( uint32_t i = 0; i < nTracks; ++i )
+	{
+		m_AudioTrackInfos[i] = bdec_get_audio_track_info( m_pDecoder, i );
+	}
 
-	// sub
-	bins [ 0 ] = 3;			// 3 is sub on XAudio
-	BinkSetMixBins( m_pHBINK, 2, bins, 1 );
+	uint32_t nSampleRate = m_AudioTrackInfos[0].sampleRate;
+	if ( nSampleRate == 0 )
+		return;
 
-	// back LR
-	bins[ 0 ] = 4;			// 4 is back left on XAudio
-	bins[ 1 ] = 5;			// 5 is back right on XAudio
-	BinkSetMixBins( m_pHBINK, 3, bins, 2 );
-}
-#elif defined(PLATFORM_PS3)
-void CBIKMaterial::SetTracks()
-{
-	int nMasterVolume = 32768;
+	WAVEFORMATEX wfx;
+	Q_memset( &wfx, 0, sizeof( wfx ) );
+	wfx.wFormatTag      = WAVE_FORMAT_PCM;
+	wfx.nChannels       = 2;
+	wfx.nSamplesPerSec  = nSampleRate;
+	wfx.wBitsPerSample  = 16;
+	wfx.nBlockAlign     = ( wfx.nChannels * wfx.wBitsPerSample ) / 8;
+	wfx.nAvgBytesPerSec = wfx.nSamplesPerSec * wfx.nBlockAlign;
 
-	S32 nVolumes[ BINK_NUMBER_OF_CHANNELS ];	// Up to 8 tracks for 7.1
-
-	// front LR
-	memset( nVolumes, 0, sizeof( nVolumes ) );
-	nVolumes[ 0 ] = nMasterVolume;
-	nVolumes[ 1 ] = nMasterVolume;
-	BinkSetMixBinVolumes( m_pHBINK, 0, NULL, nVolumes, BINK_NUMBER_OF_CHANNELS );
-
-	// center
-	memset( nVolumes, 0, sizeof( nVolumes ) );
-	nVolumes[ 2 ] = nMasterVolume;
-	BinkSetMixBinVolumes( m_pHBINK, 1, NULL, nVolumes, BINK_NUMBER_OF_CHANNELS );
-
-	// sub
-	memset( nVolumes, 0, sizeof( nVolumes ) );
-	nVolumes[ 3 ] = nMasterVolume;
-	BinkSetMixBinVolumes( m_pHBINK, 2, NULL, nVolumes, BINK_NUMBER_OF_CHANNELS );
-
-#if BINK_TRACK_71_ENABLED
-	// This is not enabled, we only play 5.1 right now (on Portal 2).
-
-	// back LR
-	memset( nVolumes, 0, sizeof( nVolumes ) );
-	nVolumes[ 4 ] = nMasterVolume;
-	nVolumes[ 5 ] = nMasterVolume;
-	BinkSetMixBinVolumes( m_pHBINK, 3, NULL, nVolumes, BINK_NUMBER_OF_CHANNELS );
-
-#if ( BINK_NUMBER_OF_CHANNELS == 8 )
-	// side LR
-	memset( nVolumes, 0, sizeof( nVolumes ) );
-	nVolumes[ 6 ] = nMasterVolume;
-	nVolumes[ 7 ] = nMasterVolume;
-	BinkSetMixBinVolumes( m_pHBINK, 4, NULL, nVolumes, BINK_NUMBER_OF_CHANNELS );
-#endif
-
-#else
-
-	// route rear bink track to both back and side speakers
-	memset( nVolumes, 0, sizeof( nVolumes ) );
-	nVolumes[ 4 ] = nMasterVolume;
-	nVolumes[ 5 ] = nMasterVolume;
-
-	// If we are in 7.1, we want to duplicate the side speakers to the speakers. snd_ps3_back_channel_multiplier will be equal to 1.0f.
-	// If we are in 5.1, we may not want to do that to create issues with the downmixer. snd_ps3_back_channel_multiplier will be equal to 0.0f.
-	extern ConVar snd_ps3_back_channel_multiplier;
-	nMasterVolume = ( int )( ( ( float ) nMasterVolume ) * snd_ps3_back_channel_multiplier.GetFloat() );
-
-#if ( BINK_NUMBER_OF_CHANNELS == 8 )
-	nVolumes[ 6 ] = nMasterVolume;
-	nVolumes[ 7 ] = nMasterVolume;
-#endif
-
-	BinkSetMixBinVolumes( m_pHBINK, 3, NULL, nVolumes, BINK_NUMBER_OF_CHANNELS );
-
+	if ( waveOutOpen( &m_hWaveOut, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL ) != MMSYSERR_NOERROR )
+	{
+		m_hWaveOut = NULL;
+	}
 #endif
 }
-#elif defined(PLATFORM_WINDOWS)
-void CBIKMaterial::SetTracks()
+
+void CBIKMaterial::ResetAudio()
 {
-	S32 volumes[ 6 ]; // 6 channels for 5.1
-	U32 bins[ 6 ];
+#if defined( WIN32 ) && !defined( _X360 )
+	if ( !m_hWaveOut )
+		return;
 
-	// turn on the front left and right for the first Bink track
-	memset( volumes, 0, sizeof( volumes ) );
-	memset( bins, 0, sizeof( bins ) );
-	volumes[ 0 ] = 32768;
-	volumes[ 1 ] = 32768;
-	bins[ 0 ] = 0;
-	bins[ 1 ] = 1;
-	BinkSetMixBinVolumes( m_pHBINK, 0, bins, volumes, 6 ); 
-
-	// turn on the center for the second Bink track
-	memset( volumes, 0, sizeof( volumes ) );
-	memset( bins, 0, sizeof( bins ) );
-	volumes[ 2 ] = 32768;
-	bins[ 2 ] = 2;
-	BinkSetMixBinVolumes( m_pHBINK, 1, bins, volumes, 6 ); 
-
-	// turn on the sub woofer for the third Bink track
-	memset( volumes, 0, sizeof( volumes ) );
-	memset( bins, 0, sizeof( bins ) );
-	volumes[ 3 ] = 32768;
-	bins[ 3 ] = 3;
-	BinkSetMixBinVolumes( m_pHBINK, 2, bins, volumes, 6 ); 
-
-	// turn on the back left and right for the final Bink track
-	memset( volumes, 0, sizeof( volumes ) );
-	memset( bins, 0, sizeof( bins ) );
-	volumes[ 4 ] = 32768;
-	volumes[ 5 ] = 32768;
-	bins[ 4 ] = 4;
-	bins[ 5 ] = 5;
-	BinkSetMixBinVolumes( m_pHBINK, 3, bins, volumes, 6 ); 
-}
-#elif defined(LINUX)
-void CBIKMaterial::SetTracks()
-{
-	S32 volumes[ 3 ]; // 2 channels for stero + mix in the center channel to left and right
-	U32 bins[ 3 ];
-	
-	// turn on the front left and right for the first Bink track
-	memset( volumes, 0, sizeof( volumes ) );
-	memset( bins, 0, sizeof( bins ) );
-	volumes[ 0 ] = 32768;
-	volumes[ 1 ] = 32768;
-	bins[ 0 ] = 0;
-	bins[ 1 ] = 1;
-	BinkSetMixBinVolumes( m_pHBINK, 0, bins, volumes, 3 ); 
-
-	// turn on the center for the second Bink track
-	memset( volumes, 0, sizeof( volumes ) );
-	memset( bins, 0, sizeof( bins ) );
-	volumes[ 0 ] = 16535;
-	volumes[ 1 ] = 16535;
-	bins[ 2 ] = 2;
-	BinkSetMixBinVolumes( m_pHBINK, 1, bins, volumes, 3 ); 
-}
-#else
-void CBIKMaterial::SetTracks()
-{
-	Assert( !"Need some code here please" );
-	// Do nothing... Mac does not use Bink.
-}
+	waveOutReset( m_hWaveOut );
+	for ( int i = 0; i < NUM_AUDIO_BUFFERS; ++i )
+	{
+		if ( m_AudioSlots[i].m_Header.dwFlags & WHDR_PREPARED )
+		{
+			waveOutUnprepareHeader( m_hWaveOut, &m_AudioSlots[i].m_Header, sizeof( WAVEHDR ) );
+		}
+		Q_memset( &m_AudioSlots[i].m_Header, 0, sizeof( WAVEHDR ) );
+	}
+	m_nNextAudioSlot = 0;
 #endif
+}
+
+void CBIKMaterial::DestroyAudio()
+{
+#if defined( WIN32 ) && !defined( _X360 )
+	if ( !m_hWaveOut )
+		return;
+
+	ResetAudio();
+	waveOutClose( m_hWaveOut );
+	m_hWaveOut = NULL;
+	m_AudioTrackInfos.Purge();
+	m_AudioMixBuffer.Purge();
+#endif
+}
+
+void CBIKMaterial::SubmitAudioFrame()
+{
+#if defined( WIN32 ) && !defined( _X360 )
+	if ( !m_hWaveOut || !m_pDecoder )
+		return;
+
+	int nTracks = m_AudioTrackInfos.Count();
+	if ( nTracks <= 0 )
+		return;
+
+	// Reclaim finished buffers
+	for ( int i = 0; i < NUM_AUDIO_BUFFERS; ++i )
+	{
+		if ( ( m_AudioSlots[i].m_Header.dwFlags & WHDR_PREPARED ) && ( m_AudioSlots[i].m_Header.dwFlags & WHDR_DONE ) )
+		{
+			waveOutUnprepareHeader( m_hWaveOut, &m_AudioSlots[i].m_Header, sizeof( WAVEHDR ) );
+			Q_memset( &m_AudioSlots[i].m_Header, 0, sizeof( WAVEHDR ) );
+		}
+	}
+
+	// Determine the maximum number of sample frames produced across all tracks
+	uint32_t nMaxFrames = 0;
+	for ( int t = 0; t < nTracks; ++t )
+	{
+		bdec_audio_data_t data = bdec_get_audio_data( m_pDecoder, (uint32_t)t );
+		uint32_t nValidBytes = ( data.dataSize < m_AudioTrackInfos[t].idealBufferSize ) ? data.dataSize : m_AudioTrackInfos[t].idealBufferSize;
+		if ( !data.data || nValidBytes == 0 || data.channelCount == 0 )
+			continue;
+
+		uint32_t nBytesPerFrame = data.channelCount * sizeof( int16 );
+		uint32_t nFrames = nValidBytes / nBytesPerFrame;
+		if ( nFrames > nMaxFrames )
+			nMaxFrames = nFrames;
+	}
+
+	if ( nMaxFrames == 0 )
+		return;
+
+	// Find a free audio buffer slot
+	int nSlotIdx = -1;
+	for ( int i = 0; i < NUM_AUDIO_BUFFERS; ++i )
+	{
+		int idx = ( m_nNextAudioSlot + i ) % NUM_AUDIO_BUFFERS;
+		if ( !( m_AudioSlots[idx].m_Header.dwFlags & WHDR_PREPARED ) )
+		{
+			nSlotIdx = idx;
+			m_nNextAudioSlot = ( idx + 1 ) % NUM_AUDIO_BUFFERS;
+			break;
+		}
+	}
+
+	if ( nSlotIdx < 0 )
+		return;
+
+	// Mix all Bink audio tracks (mono/stereo or 5.1 multi-track) down to interleaved stereo float
+	m_AudioMixBuffer.SetCount( (int)( nMaxFrames * 2 ) );
+	Q_memset( m_AudioMixBuffer.Base(), 0, nMaxFrames * 2 * sizeof( float ) );
+
+	for ( int t = 0; t < nTracks; ++t )
+	{
+		bdec_audio_data_t data = bdec_get_audio_data( m_pDecoder, (uint32_t)t );
+		uint32_t nValidBytes = ( data.dataSize < m_AudioTrackInfos[t].idealBufferSize ) ? data.dataSize : m_AudioTrackInfos[t].idealBufferSize;
+		if ( !data.data || nValidBytes == 0 || data.channelCount == 0 )
+			continue;
+
+		const int16 *pSamples = reinterpret_cast< const int16 * >( data.data );
+		uint32_t nBytesPerFrame = data.channelCount * sizeof( int16 );
+		uint32_t nFrames = nValidBytes / nBytesPerFrame;
+		if ( nFrames > nMaxFrames )
+			nFrames = nMaxFrames;
+
+		// Standard Portal 2 5.1 layout:
+		//   Track 0: Front L/R (stereo)
+		//   Track 1: Center (mono)
+		//   Track 2: LFE (mono)
+		//   Track 3+: Rear / Side L/R (stereo)
+		float flGain = 1.0f;
+		if ( nTracks > 1 )
+		{
+			if ( t == 1 )
+				flGain = 0.7071f;
+			else if ( t == 2 )
+				flGain = 0.5f;
+			else if ( t >= 3 )
+				flGain = 0.7071f;
+		}
+
+		float *pMix = m_AudioMixBuffer.Base();
+		if ( data.channelCount == 1 )
+		{
+			for ( uint32_t f = 0; f < nFrames; ++f )
+			{
+				float s = (float)pSamples[f] * flGain;
+				pMix[ f * 2 + 0 ] += s;
+				pMix[ f * 2 + 1 ] += s;
+			}
+		}
+		else
+		{
+			for ( uint32_t f = 0; f < nFrames; ++f )
+			{
+				pMix[ f * 2 + 0 ] += (float)pSamples[ f * data.channelCount + 0 ] * flGain;
+				pMix[ f * 2 + 1 ] += (float)pSamples[ f * data.channelCount + 1 ] * flGain;
+			}
+		}
+	}
+
+	// Normalize 5.1 downmix and apply current movie volume
+	float flScale = m_flVolume * ( ( nTracks > 1 ) ? 0.7071f : 1.0f );
+
+	AudioSlot_t &slot = m_AudioSlots[ nSlotIdx ];
+	slot.m_PcmData.SetCount( (int)( nMaxFrames * 2 ) );
+	int16 *pDst = slot.m_PcmData.Base();
+	const float *pSrc = m_AudioMixBuffer.Base();
+	uint32_t nTotalSamples = nMaxFrames * 2;
+	for ( uint32_t s = 0; s < nTotalSamples; ++s )
+	{
+		float v = pSrc[s] * flScale;
+		if ( v > 32767.0f )
+			v = 32767.0f;
+		else if ( v < -32768.0f )
+			v = -32768.0f;
+		pDst[s] = (int16)v;
+	}
+
+	Q_memset( &slot.m_Header, 0, sizeof( WAVEHDR ) );
+	slot.m_Header.lpData = reinterpret_cast< LPSTR >( pDst );
+	slot.m_Header.dwBufferLength = nTotalSamples * sizeof( int16 );
+
+	if ( waveOutPrepareHeader( m_hWaveOut, &slot.m_Header, sizeof( WAVEHDR ) ) == MMSYSERR_NOERROR )
+	{
+		if ( waveOutWrite( m_hWaveOut, &slot.m_Header, sizeof( WAVEHDR ) ) != MMSYSERR_NOERROR )
+		{
+			waveOutUnprepareHeader( m_hWaveOut, &slot.m_Header, sizeof( WAVEHDR ) );
+			Q_memset( &slot.m_Header, 0, sizeof( WAVEHDR ) );
+		}
+	}
+#endif
+}
 
 void CBIKMaterial::UpdateVolume()
 {
-	if ( !m_pHBINK || g_bDisableVolumeChanges )
+	if ( !m_pDecoder )
 		return;
 
-	if ( !( m_nBinkFlags & BIK_NO_AUDIO ) )
+	if ( !( m_nFlags & BIK_NO_AUDIO ) )
 	{
-		// set the master volume
 		static ConVarRef volumeConVar( "volume" );
 		static ConVarRef movieVolumeScaleConVar( "movie_volume_scale" );
-		float flVolume = volumeConVar.GetFloat() * movieVolumeScaleConVar.GetFloat() * 32768.0f;
-
-		static ConVarRef snd_surroundSpeakersConVarRef( "snd_surround_speakers" );
-		switch ( snd_surroundSpeakersConVarRef.GetInt() )
-		{
-		default:		// 5.1 or 7.1
-		case -1:		// Not initialized yet, keep the same value
-			// Keep it the way it is...
-			break;
-		case 2:
-			// The output is in stereo, but the movie is 5.1
-			// We reduce the volume so when downmixed we have the correct overall volume.
-#if defined( PLATFORM_PS3 )
-			// This value is coming from this formula:
-			//   8 (7.1)ch -> 2ch [CELL_AUDIO_OUT_DOWNMIXER_TYPE_A]
-			//	 L(mix) = 0.707 x L + 0.5 x C + 0.5 x Ls + 0.5 x Le
-			//   R(mix) = 0.707 x R + 0.5 x C + 0.5 x Rs + 0.5 x Re
-			// In this case Le and Re are 0.0, so the multiplying factor is 1.707
-			// Thus we have to multiply it by 0.58585858 to re-normalize the volume.
-			// flVolume *= 0.58585858f;
-			// However after empirical testing on Portal 2, this value sounds better:
-			flVolume *= 0.781144f;
-#elif defined( PLATFORM_X360 )
-			// Similar values for X360.
-			// (potentially the downmixing on X360 is adding 0.25 of the center and 0.25 of the back surround)
-			flVolume *= 0.66f;
-#endif
-			break;
-		}
-
-		S32 nVolume = (S32)( flVolume );
-		for ( int i = 0; i != m_pHBINK->NumTracks; ++i )
-		{
-			BinkSetVolume( m_pHBINK, BinkGetTrackID( m_pHBINK, i ), nVolume );
-		}
+		float flVol = volumeConVar.GetFloat() * movieVolumeScaleConVar.GetFloat();
+		if ( flVol < 0.0f )
+			flVol = 0.0f;
+		else if ( flVol > 1.0f )
+			flVol = 1.0f;
+		m_flVolume = flVol;
 	}
 }
 
 bool CBIKMaterial::IsMovieResidentInMemory()
 {
-	if ( !m_pHBINK )
+	if ( !m_pDecoder )
 		return false;
 
-	return ( ( m_nBinkFlags & ( BINKPRELOADALL | BINKFROMMEMORY ) ) != 0 );
+	return m_bResidentInMemory;
 }
 
 static void ShutdownAndDeleteBinkMaterial( CBIKMaterial *pBIK )
 {
 	if ( !pBIK->Shutdown() )
 	{
-		// WILL CRASH HERE
 		DebuggerBreakIfDebugging();
 	}
 	delete pBIK;
@@ -942,76 +1067,21 @@ bool CBIKMaterial::Shutdown( void )
 			return false;
 		}
 	}
-	// If this isn't 0, then this zombie object is going to get called by the mat queue thread... badness!
 	Assert( m_nQueuedUpdateCount == 0 );
-	
-	DestroyVideoStream();
+
+	DestroyAudio();
 	DestroyProceduralMaterial();
 	DestroyProceduralTextures();
 
-	if ( m_pHBINK )
+	if ( m_pDecoder )
 	{
-		if ( ENABLE_BIK_PERF_SPEW )
-		{
-			BINKSUMMARY summary;
-			BinkGetSummary( m_pHBINK, &summary );
-
-			Warning( "BINK PERF:\n" );
-			Warning( "--------------------------\n" );
-			Warning( "Height of frames: %u\n", summary.Height );
-			Warning( "total time (ms): %u\n", summary.TotalTime );
-			Warning( "file frame rate: %f\n", ( float )summary.FileFrameRate / ( float )summary.FileFrameRateDiv );
-			Warning( "file frame rate: %u\n", summary.FileFrameRate );
-			Warning( "file frame rate divisor: %u\n", summary.FileFrameRateDiv );       
-			Warning( "frame rate: %f\n", ( float )summary.FrameRate / ( float )summary.FrameRateDiv );
-			Warning( "frame rate: %u\n", summary.FrameRate );              
-			Warning( "frame rate divisor: %u\n", summary.FrameRateDiv );           
-			Warning( "Time to open and prepare for decompression: %u\n", summary.TotalOpenTime );          
-			Warning( "Total Frames: %u\n", summary.TotalFrames );            
-			Warning( "Total Frames played: %u\n", summary.TotalPlayedFrames );      
-			Warning( "Total number of skipped frames: %u\n", summary.SkippedFrames );          
-			Warning( "Total number of skipped blits: %u\n", summary.SkippedBlits );           
-			Warning( "Total number of sound skips: %u\n", summary.SoundSkips );             
-			Warning( "Total time spent blitting: %u\n", summary.TotalBlitTime );          
-			Warning( "Total time spent reading: %u\n", summary.TotalReadTime );          
-			Warning( "Total time spent decompressing video: %u\n", summary.TotalVideoDecompTime );   
-			Warning( "Total time spent decompressing audio: %u\n", summary.TotalAudioDecompTime );   
-			Warning( "Total time spent reading while idle: %u\n", summary.TotalIdleReadTime );      
-			Warning( "Total time spent reading in background: %u\n", summary.TotalBackReadTime );      
-			Warning( "Total io speed (bytes/second): %u\n", summary.TotalReadSpeed );         
-			Warning( "Slowest single frame time (ms): %u\n", summary.SlowestFrameTime );       
-			Warning( "Second slowest single frame time (ms): %u\n", summary.Slowest2FrameTime );      
-			Warning( "Slowest single frame number: %u\n", summary.SlowestFrameNum );        
-			Warning( "Second slowest single frame number: %u\n", summary.Slowest2FrameNum );       
-			Warning( "Average data rate of the movie: %u\n", summary.AverageDataRate );        
-			Warning( "Average size of the frame: %u\n", summary.AverageFrameSize );       
-			Warning( "Highest amount of memory allocated: %u\n", summary.HighestMemAmount );       
-			Warning( "Total extra memory allocated: %u\n", summary.TotalIOMemory );          
-			Warning( "Highest extra memory actually used: %u\n", summary.HighestIOUsed );          
-			Warning( "Highest 1 second rate: %u\n", summary.Highest1SecRate );        
-			Warning( "Highest 1 second start frame: %u\n", summary.Highest1SecFrame );       
-			Warning( "--------------------------\n" );
-		}
-
-		BinkClose( m_pHBINK );
-		m_pHBINK = NULL;
+		bdec_decoder_free( m_pDecoder );
+		m_pDecoder = NULL;
 	}
+	Q_memset( m_Planes, 0, sizeof( m_Planes ) );
 
-#if IsPlatformPS3()
-	switch ( m_ResumeMode )
-	{
-	case PRM_NO_RESUME_NECESSARY:
-		break;
-	case PRM_RESUME_AT_END_OF_FIRST_FRAME:
-		// This should not happen, as hopefully one frame at least occurred, but just in case let's do what is expected
-		Assert( false );
-		// Pass through...
-	case PRM_RESUME_AT_END_OF_MOVIE:
-		g_pFullFileSystem->ResumePrefetches( "Streaming of Bink movie is finished." );
-		m_ResumeMode = PRM_NO_RESUME_NECESSARY;		// Reset the state just in case.
-		break;
-	}
-#endif
+	m_IOContext.Close();
+	m_OwnedPreloadBuffer.Purge();
 
 	return true;
 }
@@ -1019,18 +1089,18 @@ bool CBIKMaterial::Shutdown( void )
 bool CBIKMaterial::IsVideoFinished()
 {
 	AUTO_LOCK( m_BinkFrameCountMutex );
-	return m_bShutdown || ( ( m_nCurrentFrame == m_nFrameCount ) && ( m_bLoops == false ) );
+	return m_bShutdown || ( ( m_nCurrentFrame >= m_nFrameCount ) && ( m_bLoops == false ) );
 }
 
-// Unless you like to Dine with Philosophers, 
-// I don't recommend calling this function unless you already have the m_BinkUpdateMutex
 void CBIKMaterial::UpdateCurrentFrameIndex()
 {
-	AUTO_LOCK( m_BinkUpdateMutex );	// If you already have this mutex, this is re-entrant safe and will early-out
-	AUTO_LOCK( m_BinkFrameCountMutex );	
-	m_nCurrentFrame = m_pHBINK->FrameNum;
+	AUTO_LOCK( m_BinkUpdateMutex );
+	AUTO_LOCK( m_BinkFrameCountMutex );
+	if ( m_pDecoder )
+	{
+		m_nCurrentFrame = (int)bdec_get_current_frame_num( m_pDecoder );
+	}
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Updates our scene
@@ -1038,11 +1108,9 @@ void CBIKMaterial::UpdateCurrentFrameIndex()
 //-----------------------------------------------------------------------------
 bool CBIKMaterial::Update( void )
 {
-	// is the video done?
 	if ( IsVideoFinished() )
 		return false;
 
-	// This gets decremented by UpdateInternal(), either right now (if not queueing) or when the work is done (if queueing)
 	ThreadInterlockedIncrement( &m_nQueuedUpdateCount );
 
 	CMatRenderContextPtr pRenderContext( materials );
@@ -1058,101 +1126,113 @@ bool CBIKMaterial::Update( void )
 			return false;
 	}
 
-	// When using mat_queue_mode with bink movies, the return value 'false' (which indicates that the movie is over) will be delayed by a frame
 	return true;
 }
 
 void CBIKMaterial::UpdateInternal()
 {
-	// If you crash in this function when called from the mat queue thread and the member variables appear to be junk, 
-	// it is likely that this bink material has been shutdown/deleted already.
-	// That would be bad, because the call queue needs to be flushed before you can safely destroy this object.
-
 	AUTO_LOCK( m_BinkUpdateMutex );
 
 	ThreadInterlockedDecrement( &m_nQueuedUpdateCount );
-	
-	// If we're waiting, then go away
-	if ( BinkWait( m_pHBINK ) )
+
+	if ( !m_pDecoder || m_bShutdown || m_bPaused || m_nFrameCount <= 0 )
 		return;
 
-	// Decompress this frame
-	BinkDoFrame( m_pHBINK );
-	
-	// do we need to skip a frame?
-	while ( BinkShouldSkip( m_pHBINK ) )
-	{
-		UpdateCurrentFrameIndex();
-
-		// is the video done?
-		if ( IsVideoFinished() )
-			break;
-
-		BinkNextFrame( m_pHBINK );
-		
-		BinkDoFrame( m_pHBINK );
-	}
-
-	// Regenerate our textures
-	m_TextureY->Download();
-#ifdef SUPPORT_BINK_ALPHA
-	m_TextureA->Download();
-#endif
-	m_TextureCr->Download();
-	m_TextureCb->Download();
-
-	UpdateCurrentFrameIndex();
-	
-	// is the video done?
 	if ( IsVideoFinished() )
 		return;
 
-	// Move on
-	BinkNextFrame( m_pHBINK );
-	
-	UpdateCurrentFrameIndex();
+	double flNow = Plat_FloatTime();
+	if ( m_bStarted && flNow < m_flNextFrameTime )
+		return;
 
-#if IsPlatformPS3()
-	if ( m_ResumeMode == PRM_RESUME_AT_END_OF_FIRST_FRAME )
+	// If a long stall occurred (e.g. level load hitch), resync rather than fast-forwarding
+	if ( m_bStarted && ( flNow - m_flNextFrameTime ) > 0.5 )
 	{
-		g_pFullFileSystem->ResumePrefetches( "Bink movie has been preloaded." );
-		m_ResumeMode = PRM_NO_RESUME_NECESSARY;
+		m_flNextFrameTime = flNow;
 	}
+
+	bool bDecodedAny = false;
+	const int kMaxCatchupFrames = 4;
+	for ( int nStep = 0; nStep < kMaxCatchupFrames; ++nStep )
+	{
+		uint32_t nCur = bdec_get_current_frame_num( m_pDecoder );
+		if ( nCur >= (uint32_t)m_nFrameCount )
+		{
+			if ( m_bLoops )
+			{
+				bdec_goto_frame( m_pDecoder, 0 );
+				nCur = 0;
+			}
+			else
+			{
+				UpdateCurrentFrameIndex();
+				break;
+			}
+		}
+
+		bdec_get_next_frame( m_pDecoder, m_Planes );
+		m_nLastDecodedFrame = (int)nCur;
+		SubmitAudioFrame();
+		bDecodedAny = true;
+
+		if ( !m_bStarted )
+		{
+			m_bStarted = true;
+			m_flNextFrameTime = flNow + m_flFrameTime;
+		}
+		else
+		{
+			m_flNextFrameTime += m_flFrameTime;
+		}
+
+		UpdateCurrentFrameIndex();
+
+		if ( IsVideoFinished() )
+			break;
+
+		if ( flNow < m_flNextFrameTime )
+			break;
+	}
+
+	if ( bDecodedAny )
+	{
+		m_TextureY->Download();
+#ifdef SUPPORT_BINK_ALPHA
+		m_TextureA->Download();
 #endif
+		m_TextureCr->Download();
+		m_TextureCb->Download();
+	}
 }
 
-// Call this in a loop that does nothing or something minor right before calling SwapBuffers.
 bool CBIKMaterial::ReadyForSwap( void )
 {
 	AUTO_LOCK( m_BinkUpdateMutex );
 
-	return !BinkWait( m_pHBINK );
+	if ( !m_pDecoder || m_bPaused || m_bShutdown )
+		return false;
+
+	if ( !m_bStarted )
+		return true;
+
+	return ( Plat_FloatTime() >= m_flNextFrameTime );
 }
 
-//-----------------------------------------------------------------------------
-// Returns the material
-//-----------------------------------------------------------------------------
 IMaterial *CBIKMaterial::GetMaterial()
 {
 	return m_Material;
-}							   
+}
 
-
-//-----------------------------------------------------------------------------
-// Returns the texcoord range
-//-----------------------------------------------------------------------------
 void CBIKMaterial::GetTexCoordRange( float *pMaxU, float *pMaxV )
 {
 	AUTO_LOCK( m_BinkUpdateMutex );
 
-	// Must have a luminosity channel
 	if ( m_TextureY == NULL )
 	{
 		*pMaxU = *pMaxV = 1.0f;
 		return;
 	}
 
-	// YA texture is always larger than the CrCb texture, so always base our size on that
 	int nTextureWidth = m_TextureY->GetActualWidth();
 	int nTextureHeight = m_TextureY->GetActualHeight();
 	if ( nTextureWidth )
@@ -1166,25 +1246,18 @@ void CBIKMaterial::GetTexCoordRange( float *pMaxU, float *pMaxV )
 		*pMaxV = 0.0f;
 }
 
-
-//-----------------------------------------------------------------------------
-// Returns the frame size of the BIK (stored in a subrect of the material itself)
-//-----------------------------------------------------------------------------
 void CBIKMaterial::GetFrameSize( int *pWidth, int *pHeight )
 {
 	*pWidth = m_nBIKWidth;
 	*pHeight = m_nBIKHeight;
 }
 
-//-----------------------------------------------------------------------------
-// Initializes, shuts down the procedural texture
-//-----------------------------------------------------------------------------
 void CBIKMaterial::CreateProceduralTextures( const char *pTextureName )
 {
 	int nWidth, nHeight;
 
 	char textureName[MAX_PATH];
-	Q_strncpy( textureName, pTextureName, MAX_PATH-1 );
+	Q_strncpy( textureName, pTextureName, MAX_PATH - 1 );
 	Q_StripExtension( textureName, textureName, sizeof( textureName ) );
 	Q_strncat( textureName, "Y", MAX_PATH );
 
@@ -1196,7 +1269,7 @@ void CBIKMaterial::CreateProceduralTextures( const char *pTextureName )
 	m_TextureY->SetTextureRegenerator( &m_YTextureRegenerator );
 
 #ifdef SUPPORT_BINK_ALPHA
-	Q_strncpy( textureName, pTextureName, MAX_PATH-1 );
+	Q_strncpy( textureName, pTextureName, MAX_PATH - 1 );
 	Q_StripExtension( textureName, textureName, sizeof( textureName ) );
 	Q_strncat( textureName, "A", MAX_PATH );
 
@@ -1204,7 +1277,7 @@ void CBIKMaterial::CreateProceduralTextures( const char *pTextureName )
 	m_TextureA->SetTextureRegenerator( &m_ATextureRegenerator );
 #endif
 
-	Q_strncpy( textureName, pTextureName, MAX_PATH-1 );
+	Q_strncpy( textureName, pTextureName, MAX_PATH - 1 );
 	Q_StripExtension( textureName, textureName, sizeof( textureName ) );
 	Q_strncat( textureName, "Cr", MAX_PATH );
 
@@ -1213,37 +1286,34 @@ void CBIKMaterial::CreateProceduralTextures( const char *pTextureName )
 	m_TextureCr.InitProceduralTexture( textureName, "bik", nWidth, nHeight, BINK_SHADER_IMAGE_FORMAT, nTextureFlags );
 	m_TextureCr->SetTextureRegenerator( &m_CrTextureRegenerator );
 
-	Q_strncpy( textureName, pTextureName, MAX_PATH-1 );
+	Q_strncpy( textureName, pTextureName, MAX_PATH - 1 );
 	Q_StripExtension( textureName, textureName, sizeof( textureName ) );
 	Q_strncat( textureName, "Cb", MAX_PATH );
 
 	m_TextureCb.InitProceduralTexture( textureName, "bik", nWidth, nHeight, BINK_SHADER_IMAGE_FORMAT, nTextureFlags );
 	m_TextureCb->SetTextureRegenerator( &m_CbTextureRegenerator );
 
-	// This pulls in way too many lib dependencies on the PC; on consoles it's in engine.dll
-	// It's also just a perf improvement and not as useful on PC.
 #ifdef _GAMECONSOLE
 	Assert( !m_pScratchTexture );
 	m_pScratchTexture = CreateVTFTexture();
-#endif // _GAMECONSOLE
+#endif
 }
 
 void CBIKMaterial::DestroyProceduralTexture( CTextureReference &texture )
 {
-	if( texture )
+	if ( texture )
 	{
 		texture->SetTextureRegenerator( NULL );
 		texture.Shutdown( true );
 	}
-
 }
 
 void CBIKMaterial::DestroyProceduralTextures()
-{	
+{
 #ifdef _GAMECONSOLE
 	DestroyVTFTexture( m_pScratchTexture );
 	m_pScratchTexture = NULL;
-#endif // GAMECONSOLE
+#endif
 
 	DestroyProceduralTexture( m_TextureY );
 #ifdef SUPPORT_BINK_ALPHA
@@ -1253,18 +1323,14 @@ void CBIKMaterial::DestroyProceduralTextures()
 	DestroyProceduralTexture( m_TextureCb );
 }
 
-//-----------------------------------------------------------------------------
-// Initializes, shuts down the procedural material
-//-----------------------------------------------------------------------------
 void CBIKMaterial::CreateProceduralMaterial( const char *pMaterialName )
 {
-	// FIXME: gak, this is backwards.  Why doesn't the material just see that it has a funky basetexture?
 	char vmtfilename[ 512 ];
 	Q_strcpy( vmtfilename, pMaterialName );
 	Q_SetExtension( vmtfilename, ".vmt", sizeof( vmtfilename ) );
 
 	KeyValues *pVMTKeyValues = new KeyValues( "Bik" );
-	if ( bink_try_load_vmt.GetBool() && pVMTKeyValues->LoadFromFile( g_pFullFileSystem , vmtfilename, "GAME" ) )
+	if ( bink_try_load_vmt.GetBool() && pVMTKeyValues->LoadFromFile( g_pFullFileSystem, vmtfilename, "GAME" ) )
 	{
 		// use VMT settings
 	}
@@ -1287,7 +1353,6 @@ void CBIKMaterial::CreateProceduralMaterial( const char *pMaterialName )
 	}
 
 	m_Material.Init( pMaterialName, pVMTKeyValues );
-
 	m_Material->Refresh();
 }
 
@@ -1296,28 +1361,25 @@ void CBIKMaterial::DestroyProceduralMaterial()
 	m_Material.Shutdown( true );
 }
 
-//-----------------------------------------------------------------------------
-// Returns the frame rate of the BIK
-//-----------------------------------------------------------------------------
-int CBIKMaterial::GetFrameRate( )
+int CBIKMaterial::GetFrameRate()
 {
 	return m_nFrameRate;
 }
 
-int CBIKMaterial::GetFrameCount( )
+int CBIKMaterial::GetFrameCount()
 {
 	return m_nFrameCount;
 }
 
-
-//-----------------------------------------------------------------------------
-// Sets the frame for an BIK material (use instead of SetTime)
-//-----------------------------------------------------------------------------
 void CBIKMaterial::SetFrame( float flFrame )
 {
 	AUTO_LOCK( m_BinkUpdateMutex );
 
-	U32 nFrame = (U32)flFrame + 1;
+	int nFrame = (int)flFrame;
+	if ( nFrame < 0 )
+		nFrame = 0;
+	if ( m_nFrameCount > 0 && nFrame >= m_nFrameCount )
+		nFrame = m_nFrameCount - 1;
 
 	CMatRenderContextPtr pRenderContext( materials );
 	if ( pRenderContext->GetCallQueue() && bink_mat_queue_mode.GetBool() )
@@ -1334,147 +1396,107 @@ void CBIKMaterial::SetFrameInternal( int nFrame )
 {
 	AUTO_LOCK( m_BinkUpdateMutex );
 
-	if ( m_pHBINK->LastFrameNum != nFrame )
+	if ( !m_pDecoder || m_bShutdown || m_nFrameCount <= 0 )
+		return;
+
+	if ( nFrame < 0 )
+		nFrame = 0;
+	if ( nFrame >= m_nFrameCount )
+		nFrame = m_nFrameCount - 1;
+
+	if ( m_nLastDecodedFrame == nFrame && m_bStarted )
 	{
-		BinkGoto( m_pHBINK, nFrame, 0 );
-		m_TextureY->Download();
-#ifdef SUPPORT_BINK_ALPHA
-		m_TextureA->Download();
-#endif
-		m_TextureCr->Download();
-		m_TextureCb->Download();
+		UpdateCurrentFrameIndex();
+		return;
 	}
 
+	ResetAudio();
+
+	// libbinkdec's bdec_goto_frame only moves currentFrame without decoding prior
+	// keyframes/delta frames. Always decode forward from keyframe 0 when seeking
+	// backwards or before frame 0 has been decoded so delta/skip blocks stay valid.
+	int nStartFrame;
+	if ( m_nLastDecodedFrame < 0 || nFrame < m_nLastDecodedFrame )
+	{
+		bdec_goto_frame( m_pDecoder, 0 );
+		nStartFrame = 0;
+	}
+	else
+	{
+		nStartFrame = m_nLastDecodedFrame + 1;
+	}
+
+	for ( int f = nStartFrame; f <= nFrame; ++f )
+	{
+		bdec_get_next_frame( m_pDecoder, m_Planes );
+		m_nLastDecodedFrame = f;
+	}
+
+	m_TextureY->Download();
+#ifdef SUPPORT_BINK_ALPHA
+	m_TextureA->Download();
+#endif
+	m_TextureCr->Download();
+	m_TextureCb->Download();
+
+	m_bStarted = true;
+	m_flNextFrameTime = Plat_FloatTime() + m_flFrameTime;
 	UpdateCurrentFrameIndex();
 }
 
-//-----------------------------------------------------------------------------
-// Initializes, shuts down the video stream
-//-----------------------------------------------------------------------------
-void CBIKMaterial::CreateVideoStream( )
-{
-	// get the frame buffers info
-	BinkGetFrameBuffersInfo( m_pHBINK, &m_buffers );
-
-	// fixme: these should point to local buffers that the material system can splat
-	for ( int i = 0 ; i < m_buffers.TotalFrames ; i++ )
-	{  
-		if ( m_buffers.Frames[ i ].YPlane.Allocate )
-		{    
-			// calculate a good pitch    
-			m_buffers.Frames[ i ].YPlane.BufferPitch = ( m_buffers.YABufferWidth + 15 ) & ~15;
-			// now allocate the pointer
-			m_buffers.Frames[ i ].YPlane.Buffer = MemAlloc_AllocAligned( m_buffers.Frames[ i ].YPlane.BufferPitch * m_buffers.YABufferHeight, 16 );
-		}
-        if ( m_buffers.Frames[ i ].cRPlane.Allocate )
-		{    
-			// calculate a good pitch    
-			m_buffers.Frames[ i ].cRPlane.BufferPitch = ( m_buffers.cRcBBufferWidth + 15 ) & ~15;    
-			// now allocate the pointer    
-			m_buffers.Frames[ i ].cRPlane.Buffer = MemAlloc_AllocAligned( m_buffers.Frames[ i ].cRPlane.BufferPitch * m_buffers.cRcBBufferHeight, 16 );  
-		}
-
-		if ( m_buffers.Frames[ i ].cBPlane.Allocate )
-		{    
-			// calculate a good pitch    
-			m_buffers.Frames[ i ].cBPlane.BufferPitch = ( m_buffers.cRcBBufferWidth + 15 ) & ~15;    
-			// now allocate the pointer    
-			m_buffers.Frames[ i ].cBPlane.Buffer = MemAlloc_AllocAligned( m_buffers.Frames[ i ].cBPlane.BufferPitch * m_buffers.cRcBBufferHeight, 16 );  
-		}
-
-#ifdef SUPPORT_BINK_ALPHA
-		if ( m_buffers.Frames[ i ].APlane.Allocate )  
-		{    // calculate a good pitch    
-			m_buffers.Frames[ i ].APlane.BufferPitch = ( m_buffers.YABufferWidth + 15 ) & ~15;    
-			// now allocate the pointer   
-			m_buffers.Frames[ i ].APlane.Buffer = MemAlloc_AllocAligned( m_buffers.Frames[ i ].APlane.BufferPitch * m_buffers.YABufferHeight, 16 );  
-		}
-#endif
-	}
-	// Now tell Bink to use these new planes
-	BinkRegisterFrameBuffers( m_pHBINK, &m_buffers );
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Destroy the stream
-//-----------------------------------------------------------------------------
-void CBIKMaterial::DestroyVideoStream( )
-{
-	// who free's this?
-	for ( int i = 0 ; i < m_buffers.TotalFrames ; i++ )
-	{  
-		if ( m_buffers.Frames[ i ].YPlane.Allocate && m_buffers.Frames[ i ].YPlane.Buffer )
-		{    
-			// now allocate the pointer
-			MemAlloc_FreeAligned( m_buffers.Frames[ i ].YPlane.Buffer );
-			m_buffers.Frames[ i ].YPlane.Buffer  = NULL;
-		}
-        if ( m_buffers.Frames[ i ].cRPlane.Allocate && m_buffers.Frames[ i ].cRPlane.Buffer )
-		{    
-			// now allocate the pointer    
-			MemAlloc_FreeAligned( m_buffers.Frames[ i ].cRPlane.Buffer );
-			m_buffers.Frames[ i ].cRPlane.Buffer = NULL;
-		}
-
-		if ( m_buffers.Frames[ i ].cBPlane.Allocate && m_buffers.Frames[ i ].cBPlane.Buffer )
-		{    
-			// now allocate the pointer    
-			MemAlloc_FreeAligned( m_buffers.Frames[ i ].cBPlane.Buffer );
-			m_buffers.Frames[ i ].cBPlane.Buffer = NULL;
-		}
-
-#ifdef SUPPORT_BINK_ALPHA
-		if ( m_buffers.Frames[ i ].APlane.Allocate && m_buffers.Frames[ i ].APlane.Buffer )  
-		{
-			// now allocate the pointer   
-			MemAlloc_FreeAligned( m_buffers.Frames[ i ].APlane.Buffer );
-			m_buffers.Frames[ i ].APlane.Buffer = NULL;
-		}
-#endif
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Returns the current frame number of the video
-//-----------------------------------------------------------------------------
 int CBIKMaterial::GetFrame( void )
 {
 	AUTO_LOCK( m_BinkFrameCountMutex );
-
 	return m_nCurrentFrame;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Pause playback
-//-----------------------------------------------------------------------------
 void CBIKMaterial::Pause( void )
 {
 	AUTO_LOCK( m_BinkUpdateMutex );
 
-	BinkPause( m_pHBINK, 1 );
+	if ( !m_bPaused )
+	{
+		m_bPaused = true;
+		m_flPauseStartTime = Plat_FloatTime();
+#if defined( WIN32 ) && !defined( _X360 )
+		if ( m_hWaveOut )
+		{
+			waveOutPause( m_hWaveOut );
+		}
+#endif
+	}
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Resume playback
-//-----------------------------------------------------------------------------
 void CBIKMaterial::Unpause( void )
-{	
+{
 	AUTO_LOCK( m_BinkUpdateMutex );
 
-	BinkPause( m_pHBINK, 0 );
+	if ( m_bPaused )
+	{
+		double flPausedDuration = Plat_FloatTime() - m_flPauseStartTime;
+		if ( m_bStarted )
+		{
+			m_flNextFrameTime += flPausedDuration;
+		}
+		m_bPaused = false;
+#if defined( WIN32 ) && !defined( _X360 )
+		if ( m_hWaveOut )
+		{
+			waveOutRestart( m_hWaveOut );
+		}
+#endif
+	}
 }
 
 //-----------------------------------------------------------------------------
-//
-// Implementation of IAvi
-//
+// Implementation of IBik
 //-----------------------------------------------------------------------------
 class CBik : public CBaseAppSystem< IBik >
 {
 public:
 	CBik();
 
-	// Inherited from IAppSystem 
+	// Inherited from IAppSystem
 	virtual bool Connect( CreateInterfaceFn factory );
 	virtual void Disconnect();
 	virtual void *QueryInterface( const char *pInterfaceName );
@@ -1486,7 +1508,7 @@ public:
 	virtual void DestroyMaterial( BIKMaterial_t hMaterial );
 	virtual bool Update( BIKMaterial_t hMaterial );
 	virtual bool ReadyForSwap( BIKMaterial_t hMaterial );
-	virtual IMaterial* GetMaterial( BIKMaterial_t hMaterial );
+	virtual IMaterial *GetMaterial( BIKMaterial_t hMaterial );
 	virtual void GetTexCoordRange( BIKMaterial_t hMaterial, float *pMaxU, float *pMaxV );
 	virtual void GetFrameSize( BIKMaterial_t hMaterial, int *pWidth, int *pHeight );
 	virtual int GetFrameRate( BIKMaterial_t hMaterial );
@@ -1501,7 +1523,7 @@ public:
 	virtual bool HookXAudio( void );
 #endif
 #elif defined( LINUX )
-	virtual bool SetSDLDevice( int frequency, Uint16 format, int nchannels );
+	virtual bool SetSDLDevice( int frequency, uint16 format, int nchannels );
 	virtual bool SDLMixerAudioCallback( void *stream, int len );
 #endif
 
@@ -1513,109 +1535,84 @@ public:
 	virtual void Unpause( BIKMaterial_t hMaterial );
 
 	virtual int GetGlobalMaterialAllocationNumber( void ) { return s_nMaterialAllocation; }
-	
+
 	virtual bool PrecacheMovie( const char *pFileName, const char *pPathID );
 	virtual void *GetPrecachedMovie( const char *pFileName );
 	virtual void EvictPrecachedMovie( const char *pFileName );
 	virtual void EvictAllPrecachedMovies();
 
+	const CUtlBuffer *GetPrecachedMovieBuffer( const char *pFileName );
 	void DumpPrecachedMovieList();
 
 	virtual void UpdateVolume( BIKMaterial_t hMaterial );
-
 	virtual bool IsMovieResidentInMemory( BIKMaterial_t hMaterial );
 
 private:
-	static void * RADLINK BinkMemAlloc( U32 bytes ) { return malloc( bytes ); };
-	static void RADLINK BinkMemFree( void PTR4* ptr ) { free( ptr ); };
-	
-	// NOTE: Have to use pointers here since BIKMaterials inherit from ITextureRegenerator
-	// The realloc screws up the pointers held to ITextureRegenerators in the material system.
-	CUtlLinkedList< CBIKMaterial*, BIKMaterial_t > m_BIKMaterials;
+	static void *BinkMemAlloc( size_t bytes ) { return malloc( bytes ); }
+	static void BinkMemFree( void *ptr ) { free( ptr ); }
+	static void BinkLogFunc( const char *msg ) { Warning( "[libbinkdec] %s\n", msg ); }
+
+	CUtlLinkedList< CBIKMaterial *, BIKMaterial_t > m_BIKMaterials;
 	static int s_nMaterialAllocation;
 
 	CUtlVector< PrecachedMovie_t > m_PrecachedMovies;
 };
 
-
-//-----------------------------------------------------------------------------
-// Static variables
-//-----------------------------------------------------------------------------
 int CBik::s_nMaterialAllocation = 0;
 
-//-----------------------------------------------------------------------------
-// Singleton
-//-----------------------------------------------------------------------------
 static CBik g_BIK;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CBik, IBik, BIK_INTERFACE_VERSION, g_BIK );
 
-//-----------------------------------------------------------------------------
-// Constructor/destructor
-//-----------------------------------------------------------------------------
+static const CUtlBuffer *Bik_GetPrecachedMovieBuffer( const char *pFileName )
+{
+	return g_BIK.GetPrecachedMovieBuffer( pFileName );
+}
+
 CBik::CBik()
 {
 }
 
-//-----------------------------------------------------------------------------
-// Connect/disconnect
-//-----------------------------------------------------------------------------
 bool CBik::Connect( CreateInterfaceFn factory )
 {
 	if ( IsGameConsole() )
 	{
 		return true;
 	}
-	
+
 	ConnectTier1Libraries( &factory, 1 );
 	ConnectTier2Libraries( &factory, 1 );
-	if ( !(  g_pFullFileSystem && materials ) )
+	if ( !( g_pFullFileSystem && materials ) )
 	{
 		Msg( "Bik failed to connect to a required system\n" );
 	}
-	return (  g_pFullFileSystem && materials );
+	return ( g_pFullFileSystem && materials );
 }
 
-//-----------------------------------------------------------------------------
-// Connect/disconnect
-//-----------------------------------------------------------------------------
 void CBik::Disconnect( void )
 {
 }
 
-//-----------------------------------------------------------------------------
-// Query Interface
-//-----------------------------------------------------------------------------
 void *CBik::QueryInterface( const char *pInterfaceName )
 {
-	if (!Q_strncmp(	pInterfaceName, BIK_INTERFACE_VERSION, Q_strlen(BIK_INTERFACE_VERSION) + 1))
-		return (IBik*)this;
+	if ( !Q_strncmp( pInterfaceName, BIK_INTERFACE_VERSION, Q_strlen( BIK_INTERFACE_VERSION ) + 1 ) )
+		return (IBik *)this;
 
 	return NULL;
 }
 
-//-----------------------------------------------------------------------------
-// Init/shutdown
-//-----------------------------------------------------------------------------
 InitReturnVal_t CBik::Init()
-{	
-	BinkSetMemory( BinkMemAlloc, BinkMemFree );
-
+{
+	bdec_set_memory_funcs( BinkMemAlloc, BinkMemFree );
+	bdec_set_log_func( BinkLogFunc );
 	return INIT_OK;
 }
 
 void CBik::Shutdown()
 {
-#ifdef _PS3
-	BinkFreeGlobals();
-#endif // _PS3
 }
 
-//-----------------------------------------------------------------------------
-// Create/destroy an BIK material
-//-----------------------------------------------------------------------------
 BIKMaterial_t CBik::CreateMaterial( const char *pMaterialName, const char *pFileName, const char *pPathID, int flags )
 {
-	// material names aren't filenames, they are expected to be adherent to forward slashes
 	char fixedMaterialName[MAX_PATH];
 	V_strncpy( fixedMaterialName, pMaterialName, sizeof( fixedMaterialName ) );
 	V_FixSlashes( fixedMaterialName, '/' );
@@ -1646,11 +1643,6 @@ void CBik::DestroyMaterial( BIKMaterial_t h )
 	}
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : hMaterial - 
-// Output : Returns true on success, false on failure.
-//-----------------------------------------------------------------------------
 bool CBik::Update( BIKMaterial_t hMaterial )
 {
 	if ( hMaterial == BIKMATERIAL_INVALID )
@@ -1670,20 +1662,14 @@ bool CBik::ReadyForSwap( BIKMaterial_t hMaterial )
 	return m_BIKMaterials[hMaterial]->ReadyForSwap();
 }
 
-//-----------------------------------------------------------------------------
-// Gets the IMaterial associated with an BIK material
-//-----------------------------------------------------------------------------
-IMaterial* CBik::GetMaterial( BIKMaterial_t h )
+IMaterial *CBik::GetMaterial( BIKMaterial_t h )
 {
 	if ( h != BIKMATERIAL_INVALID )
 		return m_BIKMaterials[h]->GetMaterial();
-	
+
 	return NULL;
 }
 
-//-----------------------------------------------------------------------------
-// Returns the max texture coordinate of the BIK
-//-----------------------------------------------------------------------------
 void CBik::GetTexCoordRange( BIKMaterial_t h, float *pMaxU, float *pMaxV )
 {
 	if ( h != BIKMATERIAL_INVALID )
@@ -1696,9 +1682,6 @@ void CBik::GetTexCoordRange( BIKMaterial_t h, float *pMaxU, float *pMaxV )
 	}
 }
 
-//-----------------------------------------------------------------------------
-// Returns the frame size of the BIK (is a subrect of the material itself)
-//-----------------------------------------------------------------------------
 void CBik::GetFrameSize( BIKMaterial_t h, int *pWidth, int *pHeight )
 {
 	if ( h != BIKMATERIAL_INVALID )
@@ -1711,9 +1694,6 @@ void CBik::GetFrameSize( BIKMaterial_t h, int *pWidth, int *pHeight )
 	}
 }
 
-//-----------------------------------------------------------------------------
-// Returns the frame size of the BIK (is a subrect of the material itself)
-//-----------------------------------------------------------------------------
 int CBik::GetFrameRate( BIKMaterial_t h )
 {
 	if ( h == BIKMATERIAL_INVALID )
@@ -1722,9 +1702,6 @@ int CBik::GetFrameRate( BIKMaterial_t h )
 	return m_BIKMaterials[h]->GetFrameRate();
 }
 
-//-----------------------------------------------------------------------------
-// Returns the frame rate of the BIK
-//-----------------------------------------------------------------------------
 int CBik::GetFrameCount( BIKMaterial_t h )
 {
 	if ( h == BIKMATERIAL_INVALID )
@@ -1733,9 +1710,6 @@ int CBik::GetFrameCount( BIKMaterial_t h )
 	return m_BIKMaterials[h]->GetFrameCount();
 }
 
-//-----------------------------------------------------------------------------
-// Sets the frame for an BIK material (use instead of SetTime)
-//-----------------------------------------------------------------------------
 void CBik::SetFrame( BIKMaterial_t h, float flFrame )
 {
 	if ( h != BIKMATERIAL_INVALID )
@@ -1744,133 +1718,44 @@ void CBik::SetFrame( BIKMaterial_t h, float flFrame )
 	}
 }
 
-#if defined( WIN32 ) 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : pDevice - 
-// Output : Returns true on success, false on failure.
-//-----------------------------------------------------------------------------
+#if defined( WIN32 )
 #if !defined( _X360 )
 bool CBik::SetDirectSoundDevice( void *pDevice )
 {
-	g_bDisableVolumeChanges = false;
-
-	return ( BinkSoundUseDirectSound( pDevice ) != 0 );
+	// libbinkdec audio uses waveOut directly; return true so engine audio init succeeds.
+	return true;
 }
 
 bool CBik::SetMilesSoundDevice( void *pDevice )
 {
-	if ( !pDevice )
-	{
-		g_bDisableVolumeChanges = true;
-		return BinkSoundUseWaveOut() != 0;
-
-	}
-	g_bDisableVolumeChanges = false;
-	return ( BinkSoundUseMiles( pDevice ) != 0 );
+	// libbinkdec audio uses waveOut directly; return true so engine audio init succeeds.
+	return true;
 }
-
 #else
 bool CBik::HookXAudio( void )
 {
-	IXAudio2 *pXAudio2 = Audio_GetXAudio2();
-	if ( !pXAudio2 )
-	{
-		// it better be there, it was when th
-		Warning( "Bink playback not supported, init sequence of audio has been regressed." );
-		return false;
-	}
-	return ( BinkSoundUseXAudio2( pXAudio2 ) != 0 );
+	return true;
 }
 #endif
 #elif defined( LINUX )
-
-// This is a bit of a mess.  Bink uses sdl_mixer in valve_avi.so, but the
-// rest of the game uses sdl_audio in engine.so.  sdl_mixer and sdl_audio do
-// not coexist.  Mix_OpenAudio() tries to call SDL_OpenAudio itself, and will
-// fail if that fails.  Which it does because engine already has it open.  So
-// we would need to switch everything to use sdl_mixer.  But that is a pain
-// because we do not need all this mixing stuff most of the time.  Bink only
-// does simple post mixing, so we just fake support for that here.
-
-static int g_frequency = 44100;
-static uint16 g_format = AUDIO_S16SYS;
-static int g_nchannels = 2;
-static Mix_EffectFunc_t g_MixEffectFunc = NULL;
-
-int Mix_QuerySpec( int *frequency, Uint16 *format, int *channels )
-{
-	if( frequency )
-		*frequency = g_frequency;
-	if( format )
-		*format = g_format;
-	if( channels )
-		*channels = g_nchannels;
-	return 1;
-}
-
-// Register a special effect function. Bink only uses the post channel effect.
-int Mix_RegisterEffect( int channel, Mix_EffectFunc_t f, Mix_EffectDone_t d, void *arg )
-{
-	if( ( channel == MIX_CHANNEL_POST ) && !d && !arg && !g_MixEffectFunc )
-	{
-		g_MixEffectFunc = f;
-		return 1;
-	}
-
-	Assert( !"Mix_RegisterEffect case from Bink not handled.\n" );
-	return 0;
-}
-
-// Unregister special effect function.
-int Mix_UnregisterEffect( int channel, Mix_EffectFunc_t f )
-{
-	if( ( channel == MIX_CHANNEL_POST ) && ( g_MixEffectFunc == f ) )
-	{
-		g_MixEffectFunc = NULL;
-		return 1;
-	}
-
-	Assert( !"Mix_UnregisterEffect case from Bink not handled.\n" );
-	return 0;
-}
-
-// Called via CAudioDeviceSDLAudio::AudioCallback() in snd_dev_sdl.cpp. If we
-//  have a mix effect func, then Bink is playing and needs to set the audio.
-bool CBik::SDLMixerAudioCallback( void *stream, int len )
-{
-	if( g_MixEffectFunc )
-	{
-		g_MixEffectFunc( MIX_CHANNEL_POST, stream, len, NULL );
-		return true;
-	}
-
-	return false;
-}
-
-// Set the SDL device. Called by CAudioDeviceSDLAudio::OpenWaveOut().
-//  Stores the audio settings away for Mix_QuerySpec().
 bool CBik::SetSDLDevice( int frequency, uint16 format, int nchannels )
 {
-	g_frequency = frequency;
-	g_format = format;
-	g_nchannels = nchannels;
-
-	return ( BinkSoundUseSDLMixer() != 0 );
+	return true;
 }
 
-#endif // LINUX
+bool CBik::SDLMixerAudioCallback( void *stream, int len )
+{
+	return false;
+}
+#endif
 
 #if defined( _PS3 )
 bool CBik::SetPS3SoundDevice( int nChannelCount )
 {
-	return BinkSoundUseLibAudio( nChannelCount );
+	return true;
 }
-#endif // _PS3
+#endif
 
-//-----------------------------------------------------------------------------
-// Purpose: Gets the current frame from the Bink movie (for playback purposes)
-//-----------------------------------------------------------------------------
 int CBik::GetFrame( BIKMaterial_t hMaterial )
 {
 	if ( hMaterial != BIKMATERIAL_INVALID )
@@ -1881,9 +1766,6 @@ int CBik::GetFrame( BIKMaterial_t hMaterial )
 	return -1;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Pause the movie playback
-//-----------------------------------------------------------------------------
 void CBik::Pause( BIKMaterial_t hMaterial )
 {
 	if ( hMaterial != BIKMATERIAL_INVALID )
@@ -1892,9 +1774,6 @@ void CBik::Pause( BIKMaterial_t hMaterial )
 	}
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Resume movie playback
-//-----------------------------------------------------------------------------
 void CBik::Unpause( BIKMaterial_t hMaterial )
 {
 	if ( hMaterial != BIKMATERIAL_INVALID )
@@ -1907,22 +1786,19 @@ bool CBik::PrecacheMovie( const char *pFileName, const char *pPathID )
 {
 	if ( GetPrecachedMovie( pFileName ) )
 	{
-		// alread precached
 		return true;
 	}
 
 	MEM_ALLOC_CREDIT();
 
-	// must deal in absolute paths to ensure zip cull (media files are external)
-	char pBIKFileName[ 512 ]; 
+	char pBIKFileName[ 512 ];
 	char pFullBIKFileName[ 512 ];
 	Q_snprintf( pBIKFileName, sizeof( pBIKFileName ), "%s", pFileName );
 	Q_DefaultExtension( pBIKFileName, ".bik", sizeof( pBIKFileName ) );
-	
+
 	PathTypeQuery_t pathType;
 	if ( !g_pFullFileSystem->RelativePathToFullPath( pBIKFileName, pPathID, pFullBIKFileName, sizeof( pFullBIKFileName ), GetMoviePathFilter(), &pathType ) )
 	{
-		// A file by that name was not found
 		return false;
 	}
 
@@ -1936,32 +1812,27 @@ bool CBik::PrecacheMovie( const char *pFileName, const char *pPathID )
 		return false;
 	}
 
-#if defined( PLAT_BIG_ENDIAN )
-	// per Bink Docs
-	DWORD *pBase = (DWORD *)m_PrecachedMovies[iIndex].m_MemoryBuffer.Base();
-	int numDWords = m_PrecachedMovies[iIndex].m_MemoryBuffer.TellPut() / sizeof( DWORD );
-	for ( int i = 0; i < numDWords; i++ )
-	{
-		pBase[i] = DWordSwap( pBase[i] );
-	}
-#endif
-
 	return true;
 }
 
-void *CBik::GetPrecachedMovie( const char *pFileName )
+const CUtlBuffer *CBik::GetPrecachedMovieBuffer( const char *pFileName )
 {
 	const char *pBaseName = V_UnqualifiedFileName( pFileName );
 	for ( int i = 0; i < m_PrecachedMovies.Count(); i++ )
 	{
 		if ( !V_stricmp( m_PrecachedMovies[i].m_BaseName.Get(), pBaseName ) )
 		{
-			return m_PrecachedMovies[i].m_MemoryBuffer.Base();
+			return &m_PrecachedMovies[i].m_MemoryBuffer;
 		}
 	}
 
-	// not found
 	return NULL;
+}
+
+void *CBik::GetPrecachedMovie( const char *pFileName )
+{
+	const CUtlBuffer *pBuf = GetPrecachedMovieBuffer( pFileName );
+	return pBuf ? const_cast< void * >( pBuf->Base() ) : NULL;
 }
 
 void CBik::EvictPrecachedMovie( const char *pFileName )
@@ -2003,7 +1874,7 @@ bool CBik::IsMovieResidentInMemory( BIKMaterial_t hMaterial )
 void CBik::DumpPrecachedMovieList()
 {
 	Msg( "-- %d precached bink movies -- \n", m_PrecachedMovies.Count() );
-	for ( int i = 0; i < m_PrecachedMovies.Count(); ++ i )
+	for ( int i = 0; i < m_PrecachedMovies.Count(); ++i )
 	{
 		Msg( "%d: %s, %d bytes\n", i, m_PrecachedMovies[i].m_BaseName.String(), m_PrecachedMovies[i].m_MemoryBuffer.Size() );
 	}
@@ -2011,8 +1882,7 @@ void CBik::DumpPrecachedMovieList()
 
 CON_COMMAND( bink_dump_precached_movies, "Dumps information about all precached Bink movies" )
 {
-	g_BIK.DumpPrecachedMovieList();	
+	g_BIK.DumpPrecachedMovieList();
 }
-
 
 #endif

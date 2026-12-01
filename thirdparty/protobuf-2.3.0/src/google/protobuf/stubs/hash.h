@@ -39,7 +39,7 @@
 #include <google/protobuf/stubs/common.h>
 #include "config.h"
 
-#if defined(HAVE_HASH_MAP) && defined(HAVE_HASH_SET)
+#if defined(HAVE_HASH_MAP) && defined(HAVE_HASH_SET) && (!defined(_MSC_VER) || _MSC_VER < 1900)
 #include HASH_MAP_H
 #include HASH_SET_H
 #else

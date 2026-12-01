@@ -1,11 +1,11 @@
 //-----------------------------------------------------------------------------
-//	LIBTIFF.VPC
+//	ZLIB.VPC
 //
 //	Project Script
 //-----------------------------------------------------------------------------
 
 $Macro SRCDIR		"..\.."
-$Macro OUTLIBNAME	"libz"	
+$Macro OUTLIBNAME	"zlib"
 
 $include "$SRCDIR\vpc_scripts\source_lib_base.vpc"
 
@@ -13,12 +13,12 @@ $Configuration
 {
 	$Compiler
 	{
-		$AdditionalIncludeDirectories	"$BASE;include"
+		$AdditionalIncludeDirectories	"$BASE;."
 		$PreprocessorDefinitions		"$BASE;_CRT_SECURE_NO_WARNINGS;_CRT_SECURE_NO_DEPRECATE"
 		$CompileAs						"Compile as C Code (/TC)"
 
 		// Silence zlib C library warnings
-		$DisableSpecificWarnings		"$BASE;4131;4244;4127" 
+		$DisableSpecificWarnings		"$BASE;4131;4244;4127;4996"
 
 		$GCC_ExtraCompilerFlags			"$BASE -Wno-implicit-function-declaration"	//Warn about implicit function declarations
 		$GCC_ExtraCompilerFlags			"$BASE -x c" [$POSIX]
@@ -29,30 +29,35 @@ $Project "zlib"
 {
 	$Folder	"Header Files"
 	{
-		$File	"gzguts.h"
+		$File	"crc32.h"
 		$File	"deflate.h"
+		$File	"gzguts.h"
 		$File	"inffast.h"
+		$File	"inffixed.h"
+		$File	"inflate.h"
 		$File	"inftrees.h"
+		$File	"trees.h"
+		$File	"zconf.h"
+		$File	"zlib.h"
 		$File	"zutil.h"
 	}
 
 	$Folder	"Source Files"
 	{
-		$File "adler32.c"
-		$File "compress.c"
-		$File "crc32.c"
-		$File "deflate.c"
-		$File "gzclose.c"
-		$File "gzlib.c"
-		$File "gzread.c"
-		$File "gzwrite.c"
-		$File "infback.c"
-		$File "inffast.c"
-		$File "inflate.c"
-		$File "inftrees.c"
-		$File "trees.c"
-		$File "uncompr.c"
-		$File "zutil.c"
+		$File	"adler32.c"
+		$File	"compress.c"
+		$File	"crc32.c"
+		$File	"deflate.c"
+		$File	"gzclose.c"
+		$File	"gzlib.c"
+		$File	"gzread.c"
+		$File	"gzwrite.c"
+		$File	"infback.c"
+		$File	"inffast.c"
+		$File	"inflate.c"
+		$File	"inftrees.c"
+		$File	"trees.c"
+		$File	"uncompr.c"
+		$File	"zutil.c"
 	}
 }
-

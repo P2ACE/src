@@ -7,6 +7,7 @@
 *.vcxproj.filters
 *.vcxproj.user
 *.sln
+*.slnx
 *.vpc_crc
 *.vpc_cache
 vpc.cache
@@ -131,7 +132,28 @@ pshtmp9_tmp/
 Thumbs.db
 desktop.ini
 
-# This is so that your own builds don't dirty the tree
-lib/common/
-lib/public/
+# Ignore build-generated static/import libraries while keeping tracked external deps
+lib/*
+!lib/public/
+lib/public/*
+!lib/public/steam_api.lib
+!lib/public/npsclient.lib
+
+!lib/common/
+lib/common/*
+!lib/common/nvapi/
+lib/common/nvapi/*
+!lib/common/nvapi/nvapi.lib
+
+!lib/win32/
+lib/win32/*
+!lib/win32/debug/
+lib/win32/debug/*
+!lib/win32/debug/libcef.lib
+!lib/win32/debug/libcef_dll_wrapper.lib
+!lib/win32/release/
+lib/win32/release/*
+!lib/win32/release/libcef.lib
+!lib/win32/release/libcef_dll_wrapper.lib
+
 vscript/**/*_nut.h

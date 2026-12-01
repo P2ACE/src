@@ -62,18 +62,10 @@ $Project "GC (PORTAL)"
 		
 	}
 	
-	$Folder	"Link Libraries" [$WIN32]
+	$Folder	"Link Libraries" [$WINDOWS]
 	{
-		$File	"$SRCDIR\lib\public\appframework.lib"
-		$File "$SRCDIR\lib\$PLATFORM\release\libprotobuf.lib" [$WINDOWS]
-		{
-			$Configuration "Debug" { $ExcludedFromBuild	"Yes" }
-		}
-		$File "$SRCDIR\lib\$PLATFORM\debug\libprotobuf.lib" [$WINDOWS]
-		{
-			$Configuration "Release" { $ExcludedFromBuild "Yes" }
-		}
-		$File "$SRCDIR\lib\$PLATFORM\release\libprotobuf.a"         [$POSIX]
+		$Lib	"$LIBPUBLIC\appframework"
+		$Lib	"$LIBPUBLIC\libprotobuf"
 	}
 
 }

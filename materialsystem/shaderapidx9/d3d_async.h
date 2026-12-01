@@ -27,7 +27,7 @@
 #include "recording.h"
 #include "strtools.h"
 
-#if ( IS_WINDOWS_PC )
+#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 	#define NO_STEREO_D3D10 1
 	#include "hl2stereo.h"
 #endif
@@ -149,7 +149,7 @@ private:
 	size_t m_PushBufferFreeSlots;
 #endif
 
-#if ( IS_WINDOWS_PC )
+#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 	nv::stereo::HL2StereoD3D9 *m_pStereoTexUpdater;
 #endif
 
@@ -331,13 +331,13 @@ private:
 
 public:
 	D3DDeviceWrapper()
-		#if ( IS_WINDOWS_PC )
+		#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 			: m_pStereoTexUpdater( 0 )
 		#endif
 		{ }
 	~D3DDeviceWrapper()
 	{
-		#if ( IS_WINDOWS_PC )
+		#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 			delete m_pStereoTexUpdater;
 		#endif
 	}
@@ -345,7 +345,7 @@ public:
 	
 	bool IsStereoSupported() const
 	{
-		#if ( IS_WINDOWS_PC )
+		#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 			// NOTE: This is slow! Can take more than 1 ms!
 			return nv::stereo::IsStereoEnabled();
 		#else
@@ -355,14 +355,14 @@ public:
 
 	bool IsStereoActivated() const 
 	{ 
-		#if ( IS_WINDOWS_PC )
+		#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 			return m_pStereoTexUpdater && m_pStereoTexUpdater->IsStereoActive();
 		#else
 			return false;
 		#endif
 	}
 
-#if ( IS_WINDOWS_PC )
+#if ( IS_WINDOWS_PC ) && !defined( _WIN64 )
 	void SetStereoTextureUpdater( nv::stereo::HL2StereoD3D9 *pStereoTexUpdater )
 	{
 		m_pStereoTexUpdater = pStereoTexUpdater;

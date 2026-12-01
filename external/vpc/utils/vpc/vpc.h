@@ -204,6 +204,7 @@ public:
 	bool		Is2010()				{ return m_bUse2010; }
 	bool		Is2012()				{ return m_bUse2012; }	// When this returns true so does Is2010() because of the file format similarities
 	bool		Is2013()				{ return m_bUse2013; }	// When this returns true so does Is2010() because of the file format similarities
+	bool		Is2026()				{ return m_bUse2026; }	// When this returns true so does Is2010() because of the file format similarities
 	bool		IsDedicatedBuild()		{ return m_bDedicatedBuild;	}
 	bool		IsUnity()				{ return m_bUseUnity; }
 	bool		IsShowCaseIssues()		{ return m_bShowCaseIssues; }
@@ -337,6 +338,8 @@ private:
 	bool					m_bWants2012;
 	bool					m_bUse2013;
 	bool					m_bWants2013;
+	bool					m_bUse2026;
+	bool					m_bWants2026;
 	bool					m_bUseUnity;
 	bool					m_bShowCaseIssues;
 	bool					m_bVerboseMakefile;

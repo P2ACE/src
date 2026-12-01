@@ -79,8 +79,8 @@ $Project "p2map_publish"
 		$Lib	"$LIBPUBLIC\tier3"
 		$Lib	"$LIBPUBLIC\vgui_controls"
 		$Implib	"$LIBPUBLIC\steam_api"
-		$File	"$LIBCOMMON\jpeglib.lib"
-		$File	"$SRCDIR\lib\win32\release\libpng.lib"	[$WIN32]
-		$File	"$SRCDIR\lib\win32\release\zlib.lib"	[$WIN32]
+		$Lib	"$LIBCOMMON\jpeglib"
+		$Lib	"$LIBPUBLIC\libpng"
+		$Lib	"$LIBPUBLIC\zlib"
 	}
 }

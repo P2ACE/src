@@ -67,6 +67,6 @@ $Project "matsys_controls"
 
 	$Folder	"Link Libraries" [$WIN32]
 	{
-		$File	"$SRCDIR\lib\public\bitmap.lib"
+		$Lib	bitmap
 	}
 }

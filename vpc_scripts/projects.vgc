@@ -670,9 +670,24 @@ $Project "launcher_main"
 	"launcher_main/launcher_main.vpc" [$WIN32||$X360||$PS3||$POSIX]
 }
 
-$Project "libmad"
+$Project "binkdec"
 {
-	"utils/libmad/libmad.vpc" [$WIN32]
+	"thirdparty/binkdec.vpc" [$WIN32||$WIN64||$POSIX]
+}
+
+$Project "libpng"
+{
+	"thirdparty/libpng-1.5.2/libpng.vpc" [$WIN32||$WIN64||$POSIX]
+}
+
+$Project "libprotobuf"
+{
+	"thirdparty/protobuf-2.3.0/libprotobuf.vpc" [$WIN32||$WIN64||$POSIX]
+}
+
+$Project "zlib"
+{
+	"thirdparty/zlib-1.2.5/zlib.vpc" [$WIN32||$WIN64||$POSIX]
 }
 
 //$Project "LicenseViewed"
@@ -712,7 +727,7 @@ $Project "lxvsdmxio_modo401"
 
 $Project "lzma"
 {
-	"utils/lzma/lzma.vpc" [$WIN32||$POSIX]
+	"utils/lzma/lzma.vpc" [$WIN32||$WIN64||$POSIX]
 }
 
 $Project "MakeGameData"

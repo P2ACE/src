@@ -67,6 +67,8 @@ CVPC::CVPC()
 	m_bUse2012 = false;
 	m_bWants2013 = false;
 	m_bUse2013 = false;
+	m_bWants2026 = false;
+	m_bUse2026 = false;
 	m_bUseUnity = false;
 
 	m_FilesMissing = 0;
@@ -592,7 +594,8 @@ void CVPC::SpewUsage( void )
 			Log_Msg( LOG_VPC, "[/srcctl]:     Enable source control integration\n" );
 #endif
 			Log_Msg( LOG_VPC, "[/mirror]:     <path> - Mirror output files to specified path. Used for A:B testing.\n" );
-			Log_Msg( LOG_VPC, "[/2013]:       Generate projects and solutions for Visual Studio 2013 [default]\n" );
+			Log_Msg( LOG_VPC, "[/2026]:       Generate projects and solutions for Visual Studio 2026 (v145 / .slnx)\n" );
+			Log_Msg( LOG_VPC, "[/2013]:       Generate projects and solutions for Visual Studio 2013\n" );
 			Log_Msg( LOG_VPC, "[/2012]:       Generate projects and solutions for Visual Studio 2012\n" );
 			Log_Msg( LOG_VPC, "[/2010]:       Generate projects and solutions for Visual Studio 2010\n" );
 			Log_Msg( LOG_VPC, "[/2005]:       Generate projects and solutions for Visual Studio 2005\n" );
@@ -920,18 +923,21 @@ void CVPC::HandleSingleCommandLineArg( const char *pArg )
 			m_bWants2010 = false;
 			m_bWants2012 = false;
 			m_bWants2013 = false;
+			m_bWants2026 = false;
 		}
 		else if ( !V_stricmp( pArgName, "2010" ) )
 		{
 			m_bWants2010 = true;
 			m_bWants2012 = false;
 			m_bWants2013 = false; // If 2010 is explicitly requested then disable VS 2013.
+			m_bWants2026 = false;
 		}
 		else if ( !V_stricmp( pArgName, "2012" ) )
 		{
 			m_bWants2010 = false;
 			m_bWants2012 = true;
 			m_bWants2013 = false;
+			m_bWants2026 = false;
 			m_ExtraOptionsCRCString += pArgName;
 		}
 		else if ( !V_stricmp( pArgName, "2013" ) )
@@ -939,6 +945,15 @@ void CVPC::HandleSingleCommandLineArg( const char *pArg )
 			m_bWants2010 = false;
 			m_bWants2012 = false;
 			m_bWants2013 = true;
+			m_bWants2026 = false;
+			m_ExtraOptionsCRCString += pArgName;
+		}
+		else if ( !V_stricmp( pArgName, "2026" ) )
+		{
+			m_bWants2010 = false;
+			m_bWants2012 = false;
+			m_bWants2013 = false;
+			m_bWants2026 = true;
 			m_ExtraOptionsCRCString += pArgName;
 		}
 		else if ( !V_stricmp( pArgName, "nounity" ) )
@@ -1695,7 +1710,12 @@ void CVPC::SetMacrosAndConditionals()
 	{
 		// VS2010 is strictly win32/xbox360
 		// Set the CRC so that compiler changes will always alter the CRC
-		if ( m_bWants2013 )
+		if ( m_bWants2026 )
+		{
+			m_bUse2026 = true;
+			m_ExtraOptionsCRCString += "VS2026";
+		}
+		else if ( m_bWants2013 )
 		{
 			m_bUse2013 = true;
 			m_ExtraOptionsCRCString += "VS2013";
@@ -1715,7 +1735,12 @@ void CVPC::SetMacrosAndConditionals()
 	}
 	
 	// For backwards compatibility with /define:vs2012 don't set this to false if m_bUse2012 isn't set.
-	if ( m_bUse2013 )
+	if ( m_bUse2026 )
+	{
+		SetConditional( "VS2026", true );
+		m_bUse2010 = true; // Request the vcxproj file-format.
+	}
+	else if ( m_bUse2013 )
 	{
 		SetConditional( "VS2013", true );
 		m_bUse2010 = true; // Request the 2010 file-format.
@@ -1729,6 +1754,9 @@ void CVPC::SetMacrosAndConditionals()
 		SetConditional( "VS2010", true );
 	else
 		SetConditional( "VS2005", true );
+
+	if ( m_bUse2010 )
+		SetConditional( "VS2010_OR_NEWER", true );
 	
 	// create and define various other platform related helper conditionals andmacros
 	if ( V_stricmp( cVPCPlatform.String(), "WIN32" ) == 0 || V_stricmp( cVPCPlatform.String(), "WIN64" ) == 0 )
@@ -2165,7 +2193,12 @@ void CVPC::SetupGenerators()
 		}
 		else
 		{
-			if ( m_bUse2013 )
+			if ( m_bUse2026 )
+			{
+				Log_Msg( LOG_VPC, Color( 0, 255, 255, 255 ), "Generating for Visual Studio 2026.\n" );
+				m_pProjectGenerator = GetWin32ProjectGenerator_2010();
+			}
+			else if ( m_bUse2013 )
 			{
 				Log_Msg( LOG_VPC, Color( 0, 255, 255, 255 ), "Generating for Visual Studio 2013.\n" );
 				m_pProjectGenerator = GetWin32ProjectGenerator_2010();

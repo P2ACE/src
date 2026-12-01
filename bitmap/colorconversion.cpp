@@ -19,13 +19,6 @@
 #include "tier1/utlmemory.h"
 #include "tier1/strtools.h"
 #include "mathlib/compressed_vector.h"
-#include "nvtc.h"
-
-#if defined( POSIX ) && !defined( _PS3 )
-typedef int32 *DWORD_PTR;
-#endif
-
-#include "ati_compress.h"
 #include "bitmap/floatbitmap.h"
 
 // Should be last include
@@ -852,95 +845,22 @@ static void ConvertFromATIxN( const uint8 *src, CDestPixel *dst, int width, int 
 	}
 }
 
-static uint32 GetDXTCEncodeType( ImageFormat imageFormat )
-{
-	switch ( imageFormat )
-	{
-	case IMAGE_FORMAT_DXT1:
-		return S3TC_ENCODE_RGB_FULL;
-	case IMAGE_FORMAT_DXT1_ONEBITALPHA:
-		return S3TC_ENCODE_RGB_FULL | S3TC_ENCODE_RGB_ALPHA_COMPARE;
-	case IMAGE_FORMAT_DXT3:
-		return S3TC_ENCODE_RGB_FULL | S3TC_ENCODE_ALPHA_EXPLICIT;
-	case IMAGE_FORMAT_DXT5:
-		return S3TC_ENCODE_RGB_FULL | S3TC_ENCODE_ALPHA_INTERPOLATED;
-	default:
-		return 0;
-	}
-}
-
-// Use ATI compressor to convert RGBA input to ATI1N, ATI2N or DXT5_GA format
+// Stubbed out: ATI_Compress_MT_VC8 / nvtc are removed
 bool ConvertToATIxN(  const uint8 *src, ImageFormat srcImageFormat,
 					  uint8 *dst, ImageFormat dstImageFormat,
 					  int width, int height, int srcStride, int dstStride, bool bDXT5GA = false )
 {
-#if !defined( _X360 ) && !defined( POSIX )
-
-	// from rgb(a) to ATIxN
-	if( srcStride != 0 || dstStride != 0 )
-		return false;
-
-	// If we're not the right format for the ATI compressor, we bail
-	if ( srcImageFormat != IMAGE_FORMAT_ARGB8888 )
-		return false;
-
-	// Define source image parameters and copy the bits into buffer
-	ATI_TC_Texture srcTexture;
-	srcTexture.dwSize = sizeof( srcTexture );
-	srcTexture.dwWidth = width;
-	srcTexture.dwHeight = height;
-	srcTexture.dwPitch = srcStride;
-	srcTexture.format = ATI_TC_FORMAT_ARGB_8888;
-	srcTexture.dwDataSize = ATI_TC_CalculateBufferSize( &srcTexture );
-	srcTexture.pData = (ATI_TC_BYTE*) malloc( srcTexture.dwDataSize );
-	memcpy( srcTexture.pData, src, srcTexture.dwDataSize );
-
-	ATI_TC_Texture destTexture;
-	destTexture.dwSize = sizeof( destTexture );
-	destTexture.dwWidth = width;
-	destTexture.dwHeight = height;
-	destTexture.dwPitch = 0;
-
-	if ( bDXT5GA )
-	{
-		destTexture.format = ATI_TC_FORMAT_ATI2N_DXT5;
-	}
-	else
-	{
-		destTexture.format = dstImageFormat == IMAGE_FORMAT_ATI2N ? ATI_TC_FORMAT_ATI2N : ATI_TC_FORMAT_ATI1N;	// Assume it can only be one of these two...
-	}
-
-	destTexture.dwDataSize = ATI_TC_CalculateBufferSize( &destTexture );
-	destTexture.pData = (ATI_TC_BYTE*) dst;
-
-	ATI_TC_CompressOptions tcOptions;
-	ATI_TC_CompressOptions *pOptions = NULL;
-
-	if ( bDXT5GA )
-	{
-		tcOptions.dwSize = sizeof( ATI_TC_CompressOptions );
-		tcOptions.bUseChannelWeighting = true;
-		tcOptions.fWeightingRed = 1;
-		tcOptions.fWeightingGreen = 1;
-		tcOptions.fWeightingBlue = 0;
-		tcOptions.bUseAdaptiveWeighting = false;
-		tcOptions.bDXT1UseAlpha = false;
-		tcOptions.nAlphaThreshold = 0;
-		pOptions = &tcOptions;
-	}
-
-	ATI_TC_ERROR errATI = ATI_TC_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL, NULL, NULL );	// Convert it!
-	
-	free( srcTexture.pData );																				// Free temporary buffers
-
-	if ( errATI != ATI_TC_OK )
-		return false;
-
-	return true;
-#else
+	NOTE_UNUSED( src );
+	NOTE_UNUSED( srcImageFormat );
+	NOTE_UNUSED( dst );
+	NOTE_UNUSED( dstImageFormat );
+	NOTE_UNUSED( width );
+	NOTE_UNUSED( height );
+	NOTE_UNUSED( srcStride );
+	NOTE_UNUSED( dstStride );
+	NOTE_UNUSED( bDXT5GA );
 	Assert( 0 );
 	return false;
-#endif
 }
 
 
@@ -948,78 +868,16 @@ bool ConvertToDXT(  const uint8 *src, ImageFormat srcImageFormat,
  					uint8 *dst, ImageFormat dstImageFormat, 
 					int width, int height, int srcStride, int dstStride )
 {
-#if !defined( _X360 ) && !defined( POSIX )
-	// from rgb(a) to dxtN
-	if( srcStride != 0 || dstStride != 0 )
-		return false;
-
-	DDSURFACEDESC descIn;
-	DDSURFACEDESC descOut;
-	memset( &descIn, 0, sizeof(descIn) );
-	memset( &descOut, 0, sizeof(descOut) );
-	float weight[3] = {0.3086f, 0.6094f, 0.0820f};
-	uint32 dwEncodeType = GetDXTCEncodeType( dstImageFormat );
-	
-	// Setup descIn
-	descIn.dwSize = sizeof(descIn);
-	descIn.dwFlags = DDSD_WIDTH | DDSD_HEIGHT | DDSD_LPSURFACE | 
-		/*DDSD_PITCH | */ DDSD_PIXELFORMAT;
-	descIn.dwWidth = width;
-	descIn.dwHeight = height;
-	descIn.lPitch = width * ImageLoader::SizeInBytes( srcImageFormat );
-	descIn.lpSurface = ( LPVOID *) src;
-	descIn.ddpfPixelFormat.dwSize = sizeof( DDPIXELFORMAT );
-	switch ( srcImageFormat )
-	{
-	case IMAGE_FORMAT_RGBA8888:
-		descIn.ddpfPixelFormat.dwFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
-		descIn.ddpfPixelFormat.dwRGBBitCount = 32;
-		descIn.ddpfPixelFormat.dwRBitMask = 0x0000ff;
-		descIn.ddpfPixelFormat.dwGBitMask = 0x00ff00;
-		descIn.ddpfPixelFormat.dwBBitMask = 0xff0000;
-		// must set this anyway or S3TC will lock up!!!
-		descIn.ddpfPixelFormat.dwRGBAlphaBitMask = 0xff000000;
-		break;
-	case IMAGE_FORMAT_BGRA8888:
-		descIn.ddpfPixelFormat.dwFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
-		descIn.ddpfPixelFormat.dwRGBBitCount = 32;
-		descIn.ddpfPixelFormat.dwRBitMask = 0xFF0000;
-		descIn.ddpfPixelFormat.dwGBitMask = 0x00ff00;
-		descIn.ddpfPixelFormat.dwBBitMask = 0x0000FF;
-		// must set this anyway or S3TC will lock up!!!
-		descIn.ddpfPixelFormat.dwRGBAlphaBitMask = 0xff000000;
-		break;
-	case IMAGE_FORMAT_BGRX8888:
-		descIn.ddpfPixelFormat.dwFlags = DDPF_RGB;
-		descIn.ddpfPixelFormat.dwRGBBitCount = 32;
-		descIn.ddpfPixelFormat.dwRBitMask = 0xFF0000;
-		descIn.ddpfPixelFormat.dwGBitMask = 0x00ff00;
-		descIn.ddpfPixelFormat.dwBBitMask = 0x0000FF;
-		// must set this anyway or S3TC will lock up!!!
-		descIn.ddpfPixelFormat.dwRGBAlphaBitMask = 0xff000000;
-		break;
-	case IMAGE_FORMAT_RGB888:
-		descIn.ddpfPixelFormat.dwFlags = DDPF_RGB;
-		descIn.ddpfPixelFormat.dwRGBBitCount = 24;
-		descIn.ddpfPixelFormat.dwRBitMask = 0x0000ff;
-		descIn.ddpfPixelFormat.dwGBitMask = 0x00ff00;
-		descIn.ddpfPixelFormat.dwBBitMask = 0xff0000;
-		descIn.ddpfPixelFormat.dwRGBAlphaBitMask = 0xff000000;
-		break;
-	default:
-		return false;
-	}
-	
-	// Setup descOut
-	descOut.dwSize = sizeof( descOut );
-	
-	// Encode the texture
-	S3TCencode( &descIn, NULL, &descOut, dst, dwEncodeType, weight );
-	return true;
-#else
+	NOTE_UNUSED( src );
+	NOTE_UNUSED( srcImageFormat );
+	NOTE_UNUSED( dst );
+	NOTE_UNUSED( dstImageFormat );
+	NOTE_UNUSED( width );
+	NOTE_UNUSED( height );
+	NOTE_UNUSED( srcStride );
+	NOTE_UNUSED( dstStride );
 	Assert( 0 );
 	return false;
-#endif
 }
 
 // HDRFIXME: This assumes that the 16-bit integer values are 4.12 fixed-point.

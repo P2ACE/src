@@ -18,8 +18,8 @@ $Configuration "Release"
 	$General
 	{
 		// General
-		$OutputDirectory					".\Release$PLATSUBDIR"	[!$VS2010]
-		$OutputDirectory					"$OUTLIBDIR"			[$VS2010]
+		$OutputDirectory					".\Release$PLATSUBDIR"	[!$VS2010_OR_NEWER]
+		$OutputDirectory					"$OUTLIBDIR"			[$VS2010_OR_NEWER]
 		$IntermediateDirectory				".\Release$PLATSUBDIR"
 		$ExtensionsToDeleteOnClean
 		$BuildLogFile

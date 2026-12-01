@@ -1233,7 +1233,6 @@ $Project $EPROJ
 
 		$File	"$SRCDIR\DX9SDK\lib\dsound.lib"		[$WIN32]
 		$File	"$SRCDIR\DX9SDK\lib\dxguid.lib"		[$WIN32]
-		$File	"$SRCDIR\lib\common\binkw32.lib"	[$WIN32]
 		$File	"$SRCDIR\lib\common\binkxenon.lib"	[$X360]
 		$File	"$SRCDIR\lib\common\binkps3.a"		[$PS3]
 		$File	"$SRCDIR\lib\common\binklnx.a"		[$LINUX]

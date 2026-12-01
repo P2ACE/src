@@ -75,7 +75,86 @@ public:
 				RegCloseKey( hKey );
 			}
 		}
-		g_pVPC->VPCError( "Unable to find RegKey for .vcproj or .vcxproj files in solutions." );
+		// Default VC++ project type GUID for modern VS installations that do not use HKLM legacy keys
+		V_strncpy( szSolutionGUID, "{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}", ARRAYSIZE(szSolutionGUID) );
+	}
+
+	void GenerateSlnxFile( const char *pSolutionFilename, CUtlVector<CDependency_Project*> &projects )
+	{
+		Msg( "\nWriting solution file %s.\n\n", pSolutionFilename );
+
+		CUtlVector<CVCProjInfo> vcprojInfos;
+		GetProjectInfos( projects, vcprojInfos );
+
+		CUtlVector<CUtlString> relativePaths;
+		relativePaths.SetCount( projects.Count() );
+		for ( int i = 0; i < projects.Count(); i++ )
+		{
+			const char *pFullProjectFilename = projects[i]->m_ProjectFilename.String();
+			char szRelativeFilename[MAX_PATH];
+			if ( !V_MakeRelativePath( pFullProjectFilename, g_pVPC->GetSourcePath(), szRelativeFilename, sizeof( szRelativeFilename ) ) )
+				g_pVPC->VPCError( "Can't make a relative path (to the base source directory) for %s.", pFullProjectFilename );
+			V_FixSlashes( szRelativeFilename, '/' );
+			const char *pCleanPath = szRelativeFilename;
+			if ( pCleanPath[0] == '.' && pCleanPath[1] == '/' )
+				pCleanPath += 2;
+			relativePaths[i] = pCleanPath;
+		}
+
+		FILE *fp = fopen( pSolutionFilename, "wt" );
+		if ( !fp )
+			g_pVPC->VPCError( "Can't open %s for writing.", pSolutionFilename );
+
+		const char *pPlatform = g_pVPC->IsPlatformDefined( "win64" ) ? "x64" : "Win32";
+
+		fprintf( fp, "<Solution>\n" );
+		fprintf( fp, "  <Configurations>\n" );
+		fprintf( fp, "    <BuildType Name=\"Debug\" />\n" );
+		fprintf( fp, "    <BuildType Name=\"Release\" />\n" );
+		fprintf( fp, "    <Platform Name=\"%s\" />\n", pPlatform );
+		fprintf( fp, "  </Configurations>\n" );
+
+		for ( int i = 0; i < projects.Count(); i++ )
+		{
+			CDependency_Project *pCurProject = projects[i];
+			CVCProjInfo *pProjInfo = &vcprojInfos[i];
+
+			char szGuidLower[64];
+			V_strncpy( szGuidLower, pProjInfo->m_ProjectGUID.String(), sizeof( szGuidLower ) );
+			V_strlower( szGuidLower );
+
+			CUtlVector<int> depIndices;
+			for ( int iTestProject = 0; iTestProject < projects.Count(); iTestProject++ )
+			{
+				if ( i == iTestProject )
+					continue;
+
+				CDependency_Project *pTestProject = projects[iTestProject];
+				if ( pCurProject->DependsOn( pTestProject, k_EDependsOnFlagCheckNormalDependencies | k_EDependsOnFlagTraversePastLibs | k_EDependsOnFlagRecurse ) ||
+					pCurProject->DependsOn( pTestProject, k_EDependsOnFlagCheckAdditionalDependencies | k_EDependsOnFlagTraversePastLibs ) )
+				{
+					depIndices.AddToTail( iTestProject );
+				}
+			}
+
+			if ( depIndices.Count() == 0 )
+			{
+				fprintf( fp, "  <Project Path=\"%s\" Id=\"%s\" />\n", relativePaths[i].String(), szGuidLower );
+			}
+			else
+			{
+				fprintf( fp, "  <Project Path=\"%s\" Id=\"%s\">\n", relativePaths[i].String(), szGuidLower );
+				for ( int d = 0; d < depIndices.Count(); d++ )
+				{
+					fprintf( fp, "    <BuildDependency Project=\"%s\" />\n", relativePaths[depIndices[d]].String() );
+				}
+				fprintf( fp, "  </Project>\n" );
+			}
+		}
+
+		fprintf( fp, "</Solution>\n" );
+		fclose( fp );
+		Sys_CopyToMirror( pSolutionFilename );
 	}
 
 	virtual void GenerateSolutionFile( const char *pSolutionFilename, CUtlVector<CDependency_Project*> &projects )
@@ -84,8 +163,15 @@ public:
 		char szTmpSolutionFilename[MAX_PATH];
 		if ( !V_GetFileExtension( pSolutionFilename ) )
 		{
-			V_snprintf( szTmpSolutionFilename, sizeof( szTmpSolutionFilename ), "%s.sln", pSolutionFilename );
+			V_snprintf( szTmpSolutionFilename, sizeof( szTmpSolutionFilename ), "%s.%s", pSolutionFilename, g_pVPC->Is2026() ? "slnx" : "sln" );
 			pSolutionFilename = szTmpSolutionFilename;
+		}
+
+		const char *pSolutionExt = V_GetFileExtension( pSolutionFilename );
+		if ( pSolutionExt && !V_stricmp( pSolutionExt, "slnx" ) )
+		{
+			GenerateSlnxFile( pSolutionFilename, projects );
+			return;
 		}
 
 		Msg( "\nWriting solution file %s.\n\n", pSolutionFilename );
@@ -102,7 +188,12 @@ public:
 			g_pVPC->VPCError( "Can't open %s for writing.", pSolutionFilename );
 
 		
-		if ( g_pVPC->Is2013() )
+		if ( g_pVPC->Is2026() )
+		{
+			fprintf( fp, "\xef\xbb\xbf\nMicrosoft Visual Studio Solution File, Format Version 12.00\n" );
+			fprintf( fp, "# Visual Studio Version 18\n" );
+		}
+		else if ( g_pVPC->Is2013() )
 		{
 			fprintf( fp, "\xef\xbb\xbf\nMicrosoft Visual Studio Solution File, Format Version 12.00\n" ); // Format didn't change from VS 2012 to VS 2013
 			fprintf( fp, "# Visual Studio 2013\n" );

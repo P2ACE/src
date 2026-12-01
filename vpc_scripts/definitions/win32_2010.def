@@ -534,6 +534,51 @@
 			"type"		"bool"
 		}
 
+		"$LanguageStandard"
+		{
+			"ordinals"
+			{
+				"Default"																"Default"
+				"ISO C++14 Standard (/std:c++14)"										"stdcpp14"
+				"ISO C++17 Standard (/std:c++17)"										"stdcpp17"
+				"ISO C++20 Standard (/std:c++20)"										"stdcpp20"
+				"ISO C++23 Standard (/std:c++23)"										"stdcpp23"
+				"Preview - Features from the Latest C++ Working Draft (/std:c++latest)"	"stdcpplatest"
+				"stdcpp14"																"stdcpp14"
+				"stdcpp17"																"stdcpp17"
+				"stdcpp20"																"stdcpp20"
+				"stdcpp23"																"stdcpp23"
+				"stdcpplatest"															"stdcpplatest"
+				"c++14"																	"stdcpp14"
+				"c++17"																	"stdcpp17"
+				"c++20"																	"stdcpp20"
+				"c++23"																	"stdcpp23"
+				"c++latest"																"stdcpplatest"
+			}
+		}
+
+		"$LanguageStandard_C"
+		{
+			"ordinals"
+			{
+				"Default"																"Default"
+				"ISO C11 Standard (/std:c11)"											"stdc11"
+				"ISO C17 Standard (/std:c17)"											"stdc17"
+				"Preview - Features from the Latest C Working Draft (/std:clatest)"		"stdclatest"
+				"stdc11"																"stdc11"
+				"stdc17"																"stdc17"
+				"stdclatest"															"stdclatest"
+				"c11"																	"stdc11"
+				"c17"																	"stdc17"
+				"clatest"																"stdclatest"
+			}
+		}
+
+		"$ConformanceMode"
+		{
+			"type"		"bool"
+		}
+
 		// Precompiled Headers
 		"$Create/UsePrecompiledHeader"
 		{

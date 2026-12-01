@@ -174,11 +174,11 @@ $Project
 		}
 	}
 	
-	$Folder	"Link Libraries" [$WIN32]
+	$Folder	"Link Libraries" [$WINDOWS]
 	{
-		$File	"$SRCDIR\lib\common\jpeglib.lib"
-		$File	"$SRCDIR\lib\win32\release\libpng.lib"
-		$File	"$SRCDIR\lib\win32\release\zlib.lib"
+		$Lib	"$LIBCOMMON\jpeglib"
+		$Lib	"$LIBPUBLIC\libpng"
+		$Lib	"$LIBPUBLIC\zlib"
 	}
 
 	$Folder	"Link Libraries" [$POSIX]

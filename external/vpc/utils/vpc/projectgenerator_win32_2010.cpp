@@ -168,14 +168,24 @@ bool CProjectGenerator_Win32_2010::WriteConfiguration( CProjectConfiguration *pC
 
 		m_XMLWriter.PushNode( "PropertyGroup", CFmtStr( "Condition=\"'$(Configuration)|$(Platform)'=='%s|%s'\" Label=\"Configuration\"", pConfig->m_Name.Get(), pTargetPlatformName ) );
 
+		bool bWrotePlatformToolset = false;
 		for ( int i = 0; i < pConfig->m_PropertyStates.m_PropertiesInOutputOrder.Count(); i++ )
 		{
 			int sortedIndex = pConfig->m_PropertyStates.m_PropertiesInOutputOrder[i];
 			if ( pConfig->m_PropertyStates.m_Properties[sortedIndex].m_pToolProperty->m_bEmitAsGlobalProperty )
 				continue;
 
+			const char *pPropName = pConfig->m_PropertyStates.m_Properties[sortedIndex].m_pToolProperty->m_ParseString.Get();
+			if ( pPropName && !V_stricmp( pPropName, "$PlatformToolset" ) )
+				bWrotePlatformToolset = true;
+
 			if ( !WriteProperty( &pConfig->m_PropertyStates.m_Properties[sortedIndex] ) )
 				return false;
+		}
+
+		if ( g_pVPC->Is2026() && !bWrotePlatformToolset )
+		{
+			m_XMLWriter.WriteLineNode( "PlatformToolset", "", "v145" );
 		}
 
 		m_XMLWriter.PopNode( true );
@@ -250,7 +260,10 @@ bool CProjectGenerator_Win32_2010::WritePrimaryXML( const char *pOutputFilename 
 
 	const char *pTargetPlatformName = g_pVPC->IsPlatformDefined( "win64" ) ? "x64" : "Win32";
 
-	m_XMLWriter.PushNode( "Project", "DefaultTargets=\"Build\" ToolsVersion=\"4.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" );
+	if ( g_pVPC->Is2026() )
+		m_XMLWriter.PushNode( "Project", "DefaultTargets=\"Build\" ToolsVersion=\"Current\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" );
+	else
+		m_XMLWriter.PushNode( "Project", "DefaultTargets=\"Build\" ToolsVersion=\"4.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" );
 
 	m_XMLWriter.PushNode( "ItemGroup", "Label=\"ProjectConfigurations\"" );
 	CUtlVector< CUtlString > configurationNames;
@@ -270,6 +283,11 @@ bool CProjectGenerator_Win32_2010::WritePrimaryXML( const char *pOutputFilename 
 	m_XMLWriter.PushNode( "PropertyGroup", "Label=\"Globals\"" );
 	m_XMLWriter.WriteLineNode( "ProjectName", "", m_pVCProjGenerator->GetProjectName().Get() );
 	m_XMLWriter.WriteLineNode( "ProjectGuid", "", m_pVCProjGenerator->GetGUIDString().Get() );
+	if ( g_pVPC->Is2026() )
+	{
+		m_XMLWriter.WriteLineNode( "VCProjectVersion", "", "18.0" );
+		m_XMLWriter.WriteLineNode( "WindowsTargetPlatformVersion", "", "10.0" );
+	}
 #ifdef VPC_SCC_INTEGRATION
 	if ( !CommandLine()->FindParm( "/nosrcctl" ) )
 	{
@@ -471,7 +489,10 @@ bool CProjectGenerator_Win32_2010::WriteSecondaryXML( const char *pOutputFilenam
 	if ( !m_XMLFilterWriter.Open( pOutputFilename, true ) )
 			return false;
 
-	m_XMLFilterWriter.PushNode( "Project", "ToolsVersion=\"4.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" );
+	if ( g_pVPC->Is2026() )
+		m_XMLFilterWriter.PushNode( "Project", "ToolsVersion=\"Current\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" );
+	else
+		m_XMLFilterWriter.PushNode( "Project", "ToolsVersion=\"4.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"" );
 
 	// write the root folders
 	m_XMLFilterWriter.PushNode( "ItemGroup", NULL );

@@ -1,0 +1,83 @@
+//-----------------------------------------------------------------------------
+//	BINKDEC.VPC
+//
+//	Project Script for StrataSource/libbinkdec (git submodule at thirdparty/libbinkdec)
+//-----------------------------------------------------------------------------
+
+$Macro SRCDIR		".."
+$Macro OUTBINNAME	"binkdec"
+$Macro OUTBINDIR	"$SRCDIR\..\game\bin"
+
+$Include "$SRCDIR\vpc_scripts\source_dll_base.vpc"
+
+$Configuration
+{
+	$Compiler
+	{
+		$AdditionalIncludeDirectories	"$BASE;libbinkdec\include;libbinkdec\interface"
+		$PreprocessorDefinitions		"$BASE;BINKDEC_EXPORT"
+		$LanguageStandard				"ISO C++20 Standard (/std:c++20)"
+		$EnableC++Exceptions			"Yes (/EHsc)"
+		$WarningLevel					"Level 3 (/W3)"
+		$CompileAs						"Default"
+	}
+
+	$Linker [!$X360]
+	{
+		$ImportLibrary					"$LIBPUBLIC\$_IMPLIB_PREFIX$OUTBINNAME$_IMPLIB_EXT"
+	}
+}
+
+$Project "binkdec"
+{
+	$Folder	"Source Files"
+	{
+		-$File	"$SRCDIR\public\tier0\memoverride.cpp"
+		-$File	"$SRCDIR\common\debug_dll_check.cpp"
+
+		$File	"libbinkdec\src\avfft.c"
+		$File	"libbinkdec\src\BinkAudio.cpp"
+		$File	"libbinkdec\src\BinkDecoder.cpp"
+		$File	"libbinkdec\src\BinkVideo.cpp"
+		$File	"libbinkdec\src\BitReader.cpp"
+		$File	"libbinkdec\src\dct.c"
+		$File	"libbinkdec\src\dct32.c"
+		$File	"libbinkdec\src\fft.c"
+		$File	"libbinkdec\src\FileStream.cpp"
+		$File	"libbinkdec\src\HuffmanVLC.cpp"
+		$File	"libbinkdec\src\interface.cpp"
+		$File	"libbinkdec\src\mdct.c"
+		$File	"libbinkdec\src\rdft.c"
+		$File	"libbinkdec\src\Util.cpp"
+	}
+
+	$Folder	"Header Files"
+	{
+		$File	"libbinkdec\include\avfft.h"
+		$File	"libbinkdec\include\bd_mem.h"
+		$File	"libbinkdec\include\BinkAudio.h"
+		$File	"libbinkdec\include\binkdata.h"
+		$File	"libbinkdec\include\BinkDecoder.h"
+		$File	"libbinkdec\include\BinkVideo.h"
+		$File	"libbinkdec\include\BitReader.h"
+		$File	"libbinkdec\include\dct.h"
+		$File	"libbinkdec\include\dct32.h"
+		$File	"libbinkdec\include\FFmpeg_includes.h"
+		$File	"libbinkdec\include\fft.h"
+		$File	"libbinkdec\include\fft-internal.h"
+		$File	"libbinkdec\include\FileStream.h"
+		$File	"libbinkdec\include\HuffmanVLC.h"
+		$File	"libbinkdec\include\LogError.h"
+		$File	"libbinkdec\include\rdft.h"
+		$File	"libbinkdec\include\Util.h"
+		$File	"libbinkdec\interface\binkdec_interface.h"
+	}
+
+	$Folder	"Link Libraries"
+	{
+		-$Implib "$LIBPUBLIC\tier0"
+		-$Lib	 "$LIBPUBLIC\tier1"
+		-$Lib	 "$LIBPUBLIC\interfaces"
+		-$Implib "$LIBPUBLIC\vstdlib"
+	}
+}

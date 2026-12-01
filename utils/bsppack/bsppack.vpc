@@ -56,9 +56,7 @@ $Project "bsppack"
 	{
 		$Lib mathlib
 		$Lib tier2
-		$Lib lzma [$POSIX]
-		$File	"$SRCDIR\lib\common\vc8\lzma.lib" [$WIN32]
-		$File	"$SRCDIR\lib\common\vc8\libmad.lib" [$WIN32]
+		$Lib lzma
 	}
 
 }

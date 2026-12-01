@@ -8,7 +8,7 @@
 
 #include "stdafx.h"
 
-#ifdef WIN32
+#if defined(WIN32) && (!defined(_MSC_VER) || _MSC_VER < 1900)
 #include "typeinfo.h"
 #else
 #include <typeinfo>

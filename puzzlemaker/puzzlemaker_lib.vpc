@@ -11,6 +11,22 @@ $Macro OUTLIBDIR	"$SRCDIR\lib\common"
 $Include "$SRCDIR\vpc_scripts\source_lib_base.vpc"
 $Include "puzzlemaker_base.vpc"
 
+$Configuration "Debug"
+{
+	$General
+	{
+		$IntermediateDirectory	".\Debug_lib$PLATSUBDIR"
+	}
+}
+
+$Configuration "Release"
+{
+	$General
+	{
+		$IntermediateDirectory	".\Release_lib$PLATSUBDIR"
+	}
+}
+
 $Project "puzzlemaker_lib"
 {
 }
