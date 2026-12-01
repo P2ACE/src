@@ -161,3 +161,7 @@ lib/win32/release/*
 !lib/win32/release/libcef_dll_wrapper.lib
 
 vscript/**/*_nut.h
+
+# Locally built VPC tool
+devtools/bin/vpc.exe
+devtools/bin/vpc.pdb

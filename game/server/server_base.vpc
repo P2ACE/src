@@ -15,7 +15,8 @@ $include "$SRCDIR\vpc_scripts\source_dll_base.vpc"
 
 $CustomBuildStep "nut"
 {
-	$CommandLine	"perl $SRCDIR\devtools\bin\texttoarray.pl $(InputPath) g_Script_$(InputName)> $(IntDir)\$(InputName)_nut.h"
+	$CommandLine	"powershell -NoProfile -ExecutionPolicy Bypass -File $QUOTE$SRCDIR\devtools\bin\texttoarray.ps1$QUOTE $QUOTE$(InputPath)$QUOTE g_Script_$(InputName) $QUOTE$(IntDir)\$(InputName)_nut.h$QUOTE" [$WINDOWS]
+	$CommandLine	"sh $QUOTE$SRCDIR/devtools/bin/texttoarray.sh$QUOTE $QUOTE$(InputPath)$QUOTE g_Script_$(InputName) $QUOTE$(IntDir)/$(InputName)_nut.h$QUOTE" [$POSIX]
 	$Description	"$(InputFileName) produces $(InputName)_nut.h"
 	$Outputs		"$(IntDir)\$(InputName)_nut.h"
 }

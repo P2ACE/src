@@ -26,7 +26,8 @@ $Project "vsquirrel"
 			{
 				$CustomBuildStep
 				{
-					$CommandLine	"perl $SRCDIR\devtools\bin\texttoarray.pl $(InputFileName) g_Script_$(InputName)> $(InputName)_nut.h"
+					$CommandLine	"powershell -NoProfile -ExecutionPolicy Bypass -File $QUOTE$SRCDIR\devtools\bin\texttoarray.ps1$QUOTE $QUOTE$(InputFileName)$QUOTE g_Script_$(InputName) $QUOTE$(InputName)_nut.h$QUOTE" [$WINDOWS]
+					$CommandLine	"sh $QUOTE$SRCDIR/devtools/bin/texttoarray.sh$QUOTE $QUOTE$(InputFileName)$QUOTE g_Script_$(InputName) $QUOTE$(InputName)_nut.h$QUOTE" [$POSIX]
 					$Description	"$(InputFileName) produces $(InputName)_nut.h"
 					$Outputs		"$(InputName)_nut.h"
 				}

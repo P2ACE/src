@@ -54,7 +54,7 @@ $Configuration
 							"set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%" "\n" \
 							"if $QUOTE%valveTmpIsReadOnlyLetter%$QUOTE==$QUOTER$QUOTE (" "\n" \
 							"    attrib -r $OUTLIBDIR\$(TargetName).lib" "\n" \
-							"    $SRCDIR\devtools\bin\gnu\touch.exe -d $QUOTE1999-01-01$QUOTE $OUTLIBDIR\$(TargetName).lib" "\n" \
+							"    powershell -NoProfile -Command $QUOTE(Get-Item -LiteralPath '$OUTLIBDIR\$(TargetName).lib').LastWriteTime = '1999-01-01'$QUOTE" "\n" \
 							"    attrib +r $OUTLIBDIR\$(TargetName).lib" "\n" \
 							")" "\n" \
 							"$CRCCHECK" "\n" 			
