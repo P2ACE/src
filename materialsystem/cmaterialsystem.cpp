@@ -746,6 +746,11 @@ bool CMaterialSystem::Connect( CreateInterfaceFn factory )
 	g_pVJobs = ( IVJobs* )factory( VJOBS_INTERFACE_VERSION, NULL );
 
 	// Get at the interfaces exported by the shader DLL
+	if ( !m_ShaderAPIFactory )
+	{
+		Warning( "Failed to load shader API DLL (%s)!\n", m_pShaderDLL ? m_pShaderDLL : "null" );
+		return false;
+	}
 	g_pShaderDeviceMgr = (IShaderDeviceMgr*)m_ShaderAPIFactory( SHADER_DEVICE_MGR_INTERFACE_VERSION, 0 );
 	if ( !g_pShaderDeviceMgr )
 		return false;

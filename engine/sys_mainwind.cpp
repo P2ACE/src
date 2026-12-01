@@ -1479,7 +1479,10 @@ bool CGame::InputAttachToGameWindow()
 
 #if defined( WIN32 ) && !defined( USE_SDL )
 	// Capture + hide the mouse
-	g_pInputStackSystem->SetMouseCapture( m_hInputContext, true );
+	if ( g_pInputStackSystem )
+	{
+		g_pInputStackSystem->SetMouseCapture( m_hInputContext, true );
+	}
 #elif defined(OSX)
 	Assert( !"Impl me" );
 	return false;
@@ -2398,11 +2401,14 @@ bool CGame::Init( void *pvInstance )
 	m_hInstance = (HINSTANCE)pvInstance;
 #endif
 
-	m_hInputContext = g_pInputStackSystem->PushInputContext();
+	if ( g_pInputStackSystem )
+	{
+		m_hInputContext = g_pInputStackSystem->PushInputContext();
 
-	// Capture + hide the mouse
-	g_pInputStackSystem->SetMouseCapture( m_hInputContext, true );
-	g_pInputStackSystem->SetCursorVisible( m_hInputContext, false );
+		// Capture + hide the mouse
+		g_pInputStackSystem->SetMouseCapture( m_hInputContext, true );
+		g_pInputStackSystem->SetCursorVisible( m_hInputContext, false );
+	}
 
 	return true;
 }
@@ -2410,7 +2416,7 @@ bool CGame::Init( void *pvInstance )
 
 bool CGame::Shutdown( void )
 {
-	if ( m_hInputContext != INPUT_CONTEXT_HANDLE_INVALID )
+	if ( g_pInputStackSystem && m_hInputContext != INPUT_CONTEXT_HANDLE_INVALID )
 	{
 		g_pInputStackSystem->PopInputContext();
 		m_hInputContext = INPUT_CONTEXT_HANDLE_INVALID;

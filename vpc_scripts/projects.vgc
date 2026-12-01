@@ -1229,7 +1229,7 @@ $Project "togl"
 
 $Project "shaderapiempty"
 {
-	"materialsystem/shaderapiempty/shaderapiempty.vpc" [$WIN32 || $DEDICATED||$POSIX]
+	"materialsystem/shaderapiempty/shaderapiempty.vpc" [$WIN32 || $WIN64 || $DEDICATED || $POSIX]
 }
 
 $Project "shaderapitest"

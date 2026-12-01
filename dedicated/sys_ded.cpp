@@ -340,6 +340,15 @@ bool CDedicatedAppSystemGroup::PreInit( )
 	if ( FileSystem_MountContent( fsInfo ) != FS_OK )
 		return false;
 
+	if ( steamInfo.m_GameInfoPath[0] )
+	{
+		CFSSearchPathsInit searchPathsInit;
+		searchPathsInit.m_pDirectoryName = steamInfo.m_GameInfoPath;
+		searchPathsInit.m_pFileSystem = fsInfo.m_pFileSystem;
+		if ( FileSystem_LoadSearchPaths( searchPathsInit ) != FS_OK )
+			return false;
+	}
+
 	if ( !NET_Init() )
 		return false;
 
@@ -390,7 +399,7 @@ int CDedicatedAppSystemGroup::Main( )
 
 			// Find the gameinfo.txt for our mod and mount it's caches
 			char gameInfoFilename[MAX_PATH];
-			Q_snprintf( gameInfoFilename, sizeof(gameInfoFilename) - 1, "%s\\gameinfo.txt", CommandLine()->ParmValue( "-game", "hl2" ) );
+			Q_snprintf( gameInfoFilename, sizeof(gameInfoFilename) - 1, "%s\\gameinfo.txt", CommandLine()->ParmValue( "-game", "portal2" ) );
 			KeyValues *gameData = new KeyValues( "GameInfo" );
 			if ( gameData->LoadFromFile( g_pFullFileSystem, gameInfoFilename ) )
 			{
@@ -414,8 +423,8 @@ int CDedicatedAppSystemGroup::Main( )
 	ModInfo_t info;
 	info.m_pInstance = GetAppInstance();
 	info.m_pBaseDirectory = UTIL_GetBaseDir();
-	info.m_pInitialMod = CommandLine()->ParmValue( "-game", "hl2" );
-	info.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
+	info.m_pInitialMod = CommandLine()->ParmValue( "-game", "portal2" );
+	info.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "portal2" );
 	info.m_pParentAppSystemGroup = this;
 	info.m_bTextMode = CommandLine()->CheckParm( "-textmode" ) ? true : false;
 
@@ -558,7 +567,7 @@ bool CDedicatedSteamApplication::Create( )
 
 static bool s_GameInfoSuggestFN( CFSSteamSetupInfo const *pFsSteamSetupInfo, char *pchPathBuffer, int nBufferLength, bool *pbBubbleDirectories )
 {
-	V_strncpy( pchPathBuffer, "left4dead", nBufferLength );
+	V_strncpy( pchPathBuffer, "portal2", nBufferLength );
 	return true;
 }
 
