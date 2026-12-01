@@ -742,9 +742,9 @@ bool CUIGameData::OpenWaitScreen( const char * messageText, float minDisplayTime
 	// hack for opening waitscreen with a pre-localized message
 	if ( char const *szPtrValue = StringAfterPrefix( messageText, "$ptr" ) )
 	{
-		uint32 uiPtrValue = 0;
-		sscanf( szPtrValue, "%u", &uiPtrValue );
-		waitScreen->AddMessageText( uiPtrValue ? reinterpret_cast< wchar_t const * >( uiPtrValue ) : L"*", minDisplayTime );
+		uint64 uiPtrValue = 0;
+		sscanf( szPtrValue, "%llu", &uiPtrValue );
+		waitScreen->AddMessageText( uiPtrValue ? reinterpret_cast< wchar_t const * >( ( uintp )uiPtrValue ) : L"*", minDisplayTime );
 	}
 	else
 	{

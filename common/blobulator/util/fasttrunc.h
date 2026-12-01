@@ -3,7 +3,7 @@
 
 #include <float.h>
 
-#ifdef IS_WINDOWS_PC
+#if defined( IS_WINDOWS_PC ) && !defined( _WIN64 )
 
 // Truncating a float by casting to an int i = (int)f
 // is extremely slow because it calls a function that does the work

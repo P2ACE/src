@@ -14,8 +14,8 @@ $Configuration	"Debug"
 {
 	$General
 	{
-		$OutputDirectory		"Debug_dbg"			[$WIN32]
-		$IntermediateDirectory	"Debug_dbg"			[$WIN32]
+		$OutputDirectory		"Debug_dbg$PLATSUBDIR"		[$WINDOWS]
+		$IntermediateDirectory	"Debug_dbg$PLATSUBDIR"		[$WINDOWS]
 		
 		$OutputDirectory		"Debug_dbg_360"		[$X360]
 		$IntermediateDirectory	"Debug_dbg_360"		[$X360]
@@ -26,8 +26,8 @@ $Configuration	"Release"
 {
 	$General
 	{
-		$OutputDirectory		"Release_dbg"		[$WIN32]
-		$IntermediateDirectory	"Release_dbg"		[$WIN32]
+		$OutputDirectory		"Release_dbg$PLATSUBDIR"		[$WINDOWS]
+		$IntermediateDirectory	"Release_dbg$PLATSUBDIR"		[$WINDOWS]
 
 		$OutputDirectory		"Release_dbg_360"	[$X360]
 		$IntermediateDirectory	"Release_dbg_360"	[$X360]
@@ -39,7 +39,7 @@ $Configuration
 {
 	$Compiler
 	{
-		$AdditionalIncludeDirectories	"$BASE;fxctmp9;vshtmp9;..\..\dx9sdk\include"	[$WIN32]
+		$AdditionalIncludeDirectories	"$BASE;fxctmp9;vshtmp9;..\..\thirdparty\dxsdk\include"	[$WINDOWS]
 		$AdditionalIncludeDirectories	"$BASE;fxctmp9_360;vshtmp9_360"					[$X360]
 		$AdditionalIncludeDirectories	"$BASE;.."
 		$PreprocessorDefinitions		"$BASE;STDSHADER_DBG_DLL_EXPORT;FAST_MATERIALVAR_ACCESS"
@@ -47,7 +47,7 @@ $Configuration
 
 	$Linker
 	{
-		$AdditionalDependencies			"$BASE version.lib winmm.lib"	[$WIN32]
+		$AdditionalDependencies			"$BASE version.lib winmm.lib"	[$WINDOWS]
 		$ModuleDefinitionFile			"xbox\xbox_dbg.def"				[$X360]
 	}
 }
@@ -64,7 +64,7 @@ $Project "stdshader_dbg"
 		$File	"debugtangentspace.cpp"
 		$File	"fillrate.cpp"
 
-		$Folder	"Remove me when VAC2 is out" [$WIN32]
+		$Folder	"Remove me when VAC2 is out" [$WINDOWS]
 		{
 			$File	"..\shader_dll_verify.cpp"
 			$File	"..\shader_dll_verify.h"
@@ -84,9 +84,10 @@ $Project "stdshader_dbg"
 
 	$Folder	"Link Libraries"
 	{
-		$File	"$SRCDIR\dx9sdk\lib\d3dx9.lib"			[$WIN32]
-		$Lib	mathlib									[$WIN32]
-		$Lib	shaderlib								[$WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\d3dx9.lib"			[$WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\x64\d3dx9.lib"		[$WIN64]
+		$Lib	mathlib									[$WINDOWS]
+		$Lib	shaderlib								[$WINDOWS]
 
 		$File	"$SRCDIR\lib\public\mathlib_360.lib"	[$X360]
 		$File	"$SRCDIR\lib\public\shaderlib_360.lib"	[$X360]

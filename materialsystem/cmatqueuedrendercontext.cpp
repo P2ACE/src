@@ -42,10 +42,30 @@ void FastCopy( byte *pDest, const byte *pSrc, size_t nBytes )
 #if !defined( _X360 )
 	if ( (size_t)pDest % 16 == 0 && (size_t)pSrc % 16 == 0 )
 	{
-		const int BYTES_PER_FULL = 128;
-		int nBytesFull = nBytes - ( nBytes % BYTES_PER_FULL );
+		const size_t BYTES_PER_FULL = 128;
+		size_t nBytesFull = nBytes - ( nBytes % BYTES_PER_FULL );
 		for ( byte *pLimit = pDest + nBytesFull; pDest < pLimit; pDest += BYTES_PER_FULL, pSrc += BYTES_PER_FULL )
 		{
+#if defined( _WIN64 )
+			const float *pSrcF = reinterpret_cast< const float * >( pSrc );
+			float *pDstF = reinterpret_cast< float * >( pDest );
+			__m128 r0 = _mm_load_ps( pSrcF + 0 );
+			__m128 r1 = _mm_load_ps( pSrcF + 4 );
+			__m128 r2 = _mm_load_ps( pSrcF + 8 );
+			__m128 r3 = _mm_load_ps( pSrcF + 12 );
+			__m128 r4 = _mm_load_ps( pSrcF + 16 );
+			__m128 r5 = _mm_load_ps( pSrcF + 20 );
+			__m128 r6 = _mm_load_ps( pSrcF + 24 );
+			__m128 r7 = _mm_load_ps( pSrcF + 28 );
+			_mm_stream_ps( pDstF + 0, r0 );
+			_mm_stream_ps( pDstF + 4, r1 );
+			_mm_stream_ps( pDstF + 8, r2 );
+			_mm_stream_ps( pDstF + 12, r3 );
+			_mm_stream_ps( pDstF + 16, r4 );
+			_mm_stream_ps( pDstF + 20, r5 );
+			_mm_stream_ps( pDstF + 24, r6 );
+			_mm_stream_ps( pDstF + 28, r7 );
+#else
 			// memcpy( pDest, pSrc, BYTES_PER_FULL);
 			__asm
 			{
@@ -70,6 +90,7 @@ void FastCopy( byte *pDest, const byte *pSrc, size_t nBytes )
 				movntps [edi + 96], xmm6
 				movntps [edi + 112], xmm7
 			}
+#endif
 		}
 		nBytes -= nBytesFull;
 	}
@@ -672,7 +693,7 @@ void CMatQueuedMesh::LockMesh( int numVerts, int numIndices, MeshDesc_t& desc, M
 		Assert( m_VertexSize );
 		Assert( !m_pVertexData );
 		m_pVertexData = (byte *)m_pOwner->AllocVertices( numVerts, m_VertexSize, &m_bExternalVB );
-		Assert( (unsigned)m_pVertexData % 16 == 0 );
+		Assert( (uintp)m_pVertexData % 16 == 0 );
 
 		// Compute the vertex index..
 		desc.m_nFirstVertex = 0;

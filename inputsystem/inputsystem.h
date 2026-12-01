@@ -20,7 +20,7 @@
 #include <windows.h>
 #include <zmouse.h>
 #include "xbox/xboxstubs.h"
-#include "../../dx9sdk/include/XInput.h"
+#include "../../thirdparty/dxsdk/include/XInput.h"
 #endif
 
 #if defined( POSIX )

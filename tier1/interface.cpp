@@ -199,7 +199,7 @@ static HMODULE InternalLoadLibrary( const char *pName )
 	return LoadLibraryEx( pName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
 #endif
 }
-unsigned ThreadedLoadLibraryFunc( void *pParam )
+uintp ThreadedLoadLibraryFunc( void *pParam )
 {
 	ThreadedLoadLibaryContext_t *pContext = (ThreadedLoadLibaryContext_t*)pParam;
 	pContext->m_hLibrary = InternalLoadLibrary(pContext->m_pLibraryName);
@@ -447,6 +447,20 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		}
 
 		size_t cCwd = strlen( szCwd );
+#if defined( _WIN64 )
+		if ( strstr( pModuleName, "bin/win64/") == pModuleName || strstr( pModuleName, "bin\\win64\\") == pModuleName || ( cCwd >= 9 && Q_stricmp( szCwd + cCwd - 9, "bin\\win64" ) == 0 ) || ( cCwd >= 9 && Q_stricmp( szCwd + cCwd - 9, "bin/win64" ) == 0 ) )
+		{
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s", szCwd, pModuleName );
+		}
+		else if ( cCwd >= 3 && Q_stricmp( szCwd + cCwd - 3, "bin" ) == 0 )
+		{
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/win64/%s", szCwd, pModuleName );
+		}
+		else
+		{
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/win64/%s", szCwd, pModuleName );
+		}
+#else
 		if ( strstr( pModuleName, "bin/") == pModuleName || ( szCwd[ cCwd - 1 ] == 'n'  && szCwd[ cCwd - 2 ] == 'i' && szCwd[ cCwd - 3 ] == 'b' )  )
 		{
 			// don't make bin/bin path
@@ -456,6 +470,7 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		{
 			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
 		}
+#endif
 		hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
 #endif // _PS3
 	}

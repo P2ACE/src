@@ -68,8 +68,8 @@ public:
 	void		WriteStatusText( char *szText );
 	void		UpdateStatus( int force );
 
-	long		LoadLibrary( char *lib );
-	void		FreeLibrary( long library );
+	intp		LoadLibrary( char *lib );
+	void		FreeLibrary( intp library );
 	void		*GetProcAddress( long library, const char *name );
 
 	bool		CreateConsoleWindow( void );
@@ -116,7 +116,7 @@ void *CSys::GetProcAddress( long library, const char *name )
 // Input  : *lib -
 // Output : long
 //-----------------------------------------------------------------------------
-long CSys::LoadLibrary( char *lib )
+intp CSys::LoadLibrary( char *lib )
 {
 	void *hDll = NULL;
 
@@ -143,7 +143,7 @@ long CSys::LoadLibrary( char *lib )
 	return (long)hDll;
 }
 
-void CSys::FreeLibrary( long library )
+void CSys::FreeLibrary( intp library )
 {
 	if ( !library )
 		return;

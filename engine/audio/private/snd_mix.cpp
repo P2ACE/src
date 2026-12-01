@@ -1235,7 +1235,7 @@ void ZeroBuffer( void * pBuffer, int nSize )
 	// Pre-zero the cache lines in the middle. Then prefetch the last cache line (and memset it).
 
 	char * pBufferStartFirstCacheLine = (char *)pBuffer;
-	char * pBufferEndFirstCacheLine = (char *)ALIGN_VALUE( (int)pBuffer, CACHE_LINE_SIZE );
+	char * pBufferEndFirstCacheLine = (char *)ALIGN_VALUE( (intp)pBuffer, CACHE_LINE_SIZE );
 	int nSizeFirstCacheLine = pBufferEndFirstCacheLine - pBufferStartFirstCacheLine;
 	if ( nSizeFirstCacheLine != 0 )
 	{
@@ -1244,7 +1244,7 @@ void ZeroBuffer( void * pBuffer, int nSize )
 	}
 
 	char * pBufferEndLastCacheLine = (char *)pBuffer + nSize;
-	char * pBufferStartLastCacheLine = (char *)( (int)pBufferEndLastCacheLine & ~( CACHE_LINE_SIZE - 1 ) );
+	char * pBufferStartLastCacheLine = (char *)( (intp)pBufferEndLastCacheLine & ~( CACHE_LINE_SIZE - 1 ) );
 	int nSizeLastCacheLine = pBufferEndLastCacheLine - pBufferStartLastCacheLine;
 	if ( nSizeLastCacheLine != 0 )
 	{
@@ -1461,9 +1461,9 @@ void Mix255_SIMD( CMixData & data )
 	samplex4 * pCenterDst = ( samplex4 * )data.pbufcenter3;		// Although for center, we only care about left, we are going to do the full calculation anyway
 	samplex4 * pCenterSrc2 = ( samplex4 * )data.pbufcenter2;	// We can still do 2 lefts at a time
 
-	int nAddresses = (int)pDst | (int)pSrc1 | (int)pSrc2;
-	nAddresses |= (int)pRearDst | (int)pRearSrc2;
-	nAddresses |= (int)pCenterDst | (int)pCenterSrc2;
+	intp nAddresses = (intp)pDst | (intp)pSrc1 | (intp)pSrc2;
+	nAddresses |= (intp)pRearDst | (intp)pRearSrc2;
+	nAddresses |= (intp)pCenterDst | (intp)pCenterSrc2;
 	if ( ( nAddresses & 0xf ) == 0 )
 	{
 		// Addresses are 16 bytes aligned, we can VMX it
@@ -1611,9 +1611,9 @@ void Mix555_SIMD( CMixData & data )
 	samplex4 * pCenterSrc1 = ( samplex4 * )data.pbufcenter1;		// We can still do 2 lefts at a time
 	samplex4 * pCenterSrc2 = ( samplex4 * )data.pbufcenter2;
 
-	int nAddresses = (int)pDst | (int)pSrc1 | (int)pSrc2;
-	nAddresses |= (int)pRearDst | (int)pRearSrc1 | (int)pRearSrc2;
-	nAddresses |= (int)pCenterDst | (int)pCenterSrc1 | (int)pCenterSrc2;
+	intp nAddresses = (intp)pDst | (intp)pSrc1 | (intp)pSrc2;
+	nAddresses |= (intp)pRearDst | (intp)pRearSrc1 | (intp)pRearSrc2;
+	nAddresses |= (intp)pCenterDst | (intp)pCenterSrc1 | (intp)pCenterSrc2;
 	if ( ( nAddresses & 0xf ) == 0 )
 	{
 		// Addresses are 16 bytes aligned, we can VMX it
@@ -2533,7 +2533,7 @@ public:
 	{
 		int m_channelNum;
 		int m_vol; // max volume of sound. -1 means "do not cull, ever, do not even do the math"
-		unsigned int m_nameHash; // a unique id for a sound file
+		uintp m_nameHash; // a unique id for a sound file
 	};
 protected:
 	sChannelVolData m_channelInfo[MAX_CHANNELS];
@@ -2565,12 +2565,12 @@ void CChannelCullList::Initialize( CChannelList &list )
 		{
 			m_channelInfo[i].m_vol = ChannelLoudestCurVolume(ch);
 			AssertMsg(m_channelInfo[i].m_vol >= 0, "Sound channel has a negative volume?");
-			m_channelInfo[i].m_nameHash = (unsigned int) ch->sfx;
+			m_channelInfo[i].m_nameHash = (uintp) ch->sfx;
 		}
 		else
 		{
 			m_channelInfo[i].m_vol = -1;
-			m_channelInfo[i].m_nameHash = NULL; // doesn't matter
+			m_channelInfo[i].m_nameHash = (uintp)0; // doesn't matter
 		}
 	}
 
@@ -2600,7 +2600,7 @@ void CChannelCullList::Initialize( CChannelList &list )
 			 ++j )
 		{
 			// j steps through the sorted list until we find ourselves:
-			if (m_channelInfo[j].m_nameHash == (unsigned int)(ch->sfx))
+			if (m_channelInfo[j].m_nameHash == (uintp)(ch->sfx))
 			{
 				// that's another channel playing this sound but louder than me
 				++howManyLouder;

@@ -33,8 +33,8 @@ const char * WINAPI GetDllVersion( void );
 #define DX_PROXY_INC_CONFIG
 #pragma message ( "Compiling DX_PROXY for DX9_V00_PC" )
 
-#pragma comment ( lib, "../../dx9sdk/lib/d3dx9" )
-#include "../../dx9sdk/include/d3dx9shader.h"
+#pragma comment ( lib, "../../thirdparty/dxsdk/lib/d3dx9" )
+#include "../../thirdparty/dxsdk/include/d3dx9shader.h"
 
 #endif // #ifdef DX9_V00_PC
 

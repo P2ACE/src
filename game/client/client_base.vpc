@@ -25,8 +25,8 @@ $Configuration	"Debug"
 {
 	$General
 	{
-		$OutputDirectory			".\Debug_$GAMENAME"			[$WIN32]
-		$IntermediateDirectory		".\Debug_$GAMENAME"			[$WIN32]
+		$OutputDirectory			".\Debug_$GAMENAME$PLATSUBDIR"			[$WINDOWS]
+		$IntermediateDirectory		".\Debug_$GAMENAME$PLATSUBDIR"			[$WINDOWS]
 
 		$OutputDirectory			".\Debug_$GAMENAME_360"		[$X360]
 		$IntermediateDirectory		".\Debug_$GAMENAME_360"		[$X360]
@@ -37,8 +37,8 @@ $Configuration	"Release"
 {
 	$General
 	{
-		$OutputDirectory			".\Release_$GAMENAME"		[$WIN32]
-		$IntermediateDirectory		".\Release_$GAMENAME"		[$WIN32]
+		$OutputDirectory			".\Release_$GAMENAME$PLATSUBDIR"		[$WINDOWS]
+		$IntermediateDirectory		".\Release_$GAMENAME$PLATSUBDIR"		[$WINDOWS]
 
 		$OutputDirectory			".\Release_$GAMENAME_360"	[$X360]
 		$IntermediateDirectory		".\Release_$GAMENAME_360"	[$X360]
@@ -52,7 +52,7 @@ $Configuration
 		$AdditionalIncludeDirectories	".\;$BASE;$SRCDIR\game\shared;.\game_controls;$(IntDir)"
 		$PreprocessorDefinitions		"$BASE;NO_STRING_T;CLIENT_DLL;VECTOR;VERSION_SAFE_STEAM_API_INTERFACES;PROTECTED_THINGS_ENABLE" 
 		$PreprocessorDefinitions		"$BASE;sprintf=use_Q_snprintf_instead_of_sprintf;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead" [!$POSIX && !$PS3]
-		$PreprocessorDefinitions		"$BASE;ENABLE_HTMLWINDOW;fopen=dont_use_fopen" [$WIN32]
+		$PreprocessorDefinitions		"$BASE;ENABLE_HTMLWINDOW;fopen=dont_use_fopen" [$WINDOWS]
 		$Create/UsePrecompiledHeader	"Use Precompiled Header (/Yu)"		[!$PS3]
 		$Create/UsePCHThroughFile		"cbase.h"						 	[!$PS3]
 		$PrecompiledHeaderFile			"$(IntDir)/client.pch"				[!$PS3]
@@ -63,7 +63,7 @@ $Configuration
 		$SystemLibraries				"iconv" [$OSXALL]
 		$SystemFrameworks				"Carbon"
 		$IgnoreImportLibrary			"TRUE"
-		$AdditionalDependencies			"$BASE winmm.lib"	[$WIN32]
+		$AdditionalDependencies			"$BASE winmm.lib"	[$WINDOWS]
 	}
 }
 
@@ -603,7 +603,7 @@ $Project
 		}
 	}
 
-	$Folder	"MP3" [$WIN32||$POSIX]
+	$Folder	"MP3" [$WINDOWS||$POSIX]
 	{
 		$File	"mp3player.cpp"
 		$File	"mp3player.h"
@@ -1205,7 +1205,8 @@ $Project
 		$Lib	"$LIBPUBLIC\npsclient"			[$WIN32]
 		$Lib	"$LIBPUBLIC\particles"
 		$Lib	"$LIBPUBLIC\raytrace"
-		$Implib	"steam_api"						[($WIN32||$WIN64||$POSIX||$PS3)&&!$NO_STEAM]
+		$Implib	"steam_api"						[($WIN32||$POSIX||$PS3)&&!$NO_STEAM]
+		$Implib	"steam_api64"					[$WIN64&&!$NO_STEAM]
 		$Lib	"$LIBPUBLIC\tier2"
 		$Lib	"$LIBPUBLIC\tier3"
 		$Lib	"$LIBPUBLIC\vgui_controls"

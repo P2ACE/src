@@ -55,7 +55,7 @@ $Project "animEngine_python2.6"
 
 $Project "appframework"
 {
-	"appframework/appframework.vpc" 	[$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"appframework/appframework.vpc" 	[$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "autorun"
@@ -80,7 +80,7 @@ $Project "bitmap"
 
 $Project "blobulator"
 {
-	"blobulator/blobulator.vpc" [$WIN32 || $X360 || $PS3 || $POSIX]
+	"blobulator/blobulator.vpc" [$WINDOWS || $X360 || $PS3 || $POSIX]
 }
 
 $Project "blobulator_job"
@@ -90,7 +90,7 @@ $Project "blobulator_job"
 
 $Project "bonesetup"
 {
-	"bonesetup/bonesetup.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"bonesetup/bonesetup.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 $Project "Browser"
@@ -100,7 +100,7 @@ $Project "Browser"
 
 $Project "bsppack"
 {
-	"utils/bsppack/bsppack.vpc" [$WIN32||$POSIX]
+	"utils/bsppack/bsppack.vpc" [$WINDOWS||$POSIX]
 }
 
 $Project "bspzip"
@@ -135,7 +135,7 @@ $Project "bugreporter_remote"
 
 $Project "bzip2"
 {
-	"utils/bzip2/bzip2.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"utils/bzip2/bzip2.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 $Project "callstackflow"
@@ -155,7 +155,7 @@ $Project "cardstats"
 
 $Project "choreoobjects"
 {
-	"choreoobjects/choreoobjects.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3|| $POSIX]
+	"choreoobjects/choreoobjects.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3|| $POSIX]
 }
 
 //$Project "choreogen"
@@ -170,7 +170,7 @@ $Project "classcheck"
 
 $Project "client"
 {
-	"game/client/client_portal2.vpc"	[($WIN32 || $X360 || $PS3 || $POSIX) && $PORTAL2]
+	"game/client/client_portal2.vpc"	[($WINDOWS || $X360 || $PS3 || $POSIX) && $PORTAL2]
 }
 
 $Project "client_sdk"
@@ -200,7 +200,7 @@ $Project "cubelight"
 
 $Project "datacache"
 {
-	"datacache/datacache.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"datacache/datacache.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "datamodel"
@@ -225,12 +225,12 @@ $Project "dbmon"
 
 $Project "dedicated"
 {
-	"dedicated/dedicated.vpc" [$WIN32 || $DEDICATED || $POSIX]
+	"dedicated/dedicated.vpc" [$WIN32||$WIN64 || $DEDICATED || $POSIX]
 }
 
 $Project "dedicated_main"
 {
-	"dedicated_main/dedicated_main.vpc" [$WIN32 || $DEDICATED || $POSIX]
+	"dedicated_main/dedicated_main.vpc" [$WIN32||$WIN64 || $DEDICATED || $POSIX]
 }
 
 $Project "demoinfo"
@@ -290,7 +290,7 @@ $Project "dmxeditlib"
 
 $Project "dmxloader"
 {
-	"dmxloader/dmxloader.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"dmxloader/dmxloader.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "dmxtest"
@@ -327,7 +327,7 @@ $Project "elementviewer"
 
 $Project "engine"
 {
-	"engine/engine.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"engine/engine.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "engine_ds"
@@ -352,7 +352,7 @@ $Project "ep2_deathmap"
 
 $Project "fgdlib"
 {
-	"fgdlib/fgdlib.vpc" [$WIN32||$OSXALL||($LINUX&&!$DEDICATED)]
+	"fgdlib/fgdlib.vpc" [$WIN32||$WIN64||$OSXALL||($LINUX&&!$DEDICATED)]
 }
 
 $Project "FileSystemOpenDialog"
@@ -362,7 +362,7 @@ $Project "FileSystemOpenDialog"
 
 $Project "filesystem_stdio"
 {
-        "filesystem/filesystem_stdio.vpc" [$WIN32||$X360||$POSIX||$PS3]
+        "filesystem/filesystem_stdio.vpc" [$WIN32||$WIN64||$X360||$POSIX||$PS3]
 }
 
 $Project "filesystem_steam"
@@ -412,12 +412,12 @@ $Project "game_shader_generic_sample"
 
 $Project "gc"
 {
-	"game\gc\gc_portal2.vpc"		[($WIN32||$POSIX) && $PORTAL2]
+	"game\gc\gc_portal2.vpc"		[($WINDOWS||$POSIX) && $PORTAL2]
 }
 
 $Project "gcsdk"
 {
-	"gcsdk\gcsdk_game.vpc"		[$WIN32||$POSIX]
+	"gcsdk\gcsdk_game.vpc"		[$WINDOWS||$POSIX]
 }
 
 $Project "gcsdk_gc"
@@ -462,7 +462,7 @@ $Project "hammer_run_map_launcher"
 
 $Project "havana_constraints"
 {
-	"ivp/havana/havana_constraints.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX ]
+	"ivp/havana/havana_constraints.vpc" [$WINDOWS || $X360 || $DEDICATED || $PS3 || $POSIX ]
 }
 
 $Project "height2normal"
@@ -482,12 +482,12 @@ $Project "genesearch"
 
 $Project "hk_base"
 {
-	"ivp/havana/havok/hk_base/hk_base.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"ivp/havana/havok/hk_base/hk_base.vpc" [$WINDOWS || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "hk_math"
 {
-	"ivp/havana/havok/hk_math/hk_math.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"ivp/havana/havok/hk_math/hk_math.vpc" [$WINDOWS || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project liblbfgs
@@ -542,7 +542,7 @@ $Project "ihvtest1"
 
 $Project "inputsystem"
 {
-	"inputsystem/inputsystem.vpc" [$WIN32 || $X360 || $POSIX || $PS3]
+	"inputsystem/inputsystem.vpc" [$WIN32||$WIN64 || $X360 || $POSIX || $PS3]
 }
 
 $Project "inputtest"
@@ -562,17 +562,17 @@ $Project "ipccomm"
 
 $Project "ivp_compactbuilder"
 {
-	"ivp/ivp_compact_builder/ivp_compactbuilder.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"ivp/ivp_compact_builder/ivp_compactbuilder.vpc" [$WINDOWS || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "ivp_physics"
 {
-	"ivp/ivp_physics/ivp_physics.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"ivp/ivp_physics/ivp_physics.vpc" [$WINDOWS || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "jpeglib"
 {
-	"utils/jpeglib/jpeglib.vpc" [$WIN32 || $POSIX ]
+	"utils/jpeglib/jpeglib.vpc" [$WIN32 || $WIN64 || $POSIX ]
 }
 
 $Project "job_benchmark"
@@ -662,12 +662,12 @@ $Project "kvc"
 
 $Project "launcher"
 {
-	"launcher/launcher.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"launcher/launcher.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 $Project "launcher_main"
 {
-	"launcher_main/launcher_main.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"launcher_main/launcher_main.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 $Project "binkdec"
@@ -772,27 +772,27 @@ $Project "materialobjects"
 
 $Project "materialsystem"
 {
-	"materialsystem/materialsystem.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"materialsystem/materialsystem.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "matchmaking"
 {
-	"matchmaking/matchmaking_portal2.vpc" [($WIN32 || $X360 || $PS3 || $POSIX) && $PORTAL2 && !$SOB]
+	"matchmaking/matchmaking_portal2.vpc" [($WINDOWS || $X360 || $PS3 || $POSIX) && $PORTAL2 && !$SOB]
 }
 
 $Project "matchmakingbase"
 {
-	"matchmaking/matchmaking_base.vpc" [($WIN32 || $X360 || $PS3 ||$POSIX)]
+	"matchmaking/matchmaking_base.vpc" [($WINDOWS || $X360 || $PS3 ||$POSIX)]
 }
 
 $Project "matchmaking_ds"
 {
-	"matchmaking/matchmaking_portal2_ds.vpc" [$WIN32 && $PORTAL2 && !$SOB]
+	"matchmaking/matchmaking_portal2_ds.vpc" [$WINDOWS && $PORTAL2 && !$SOB]
 }
 
 $Project "matchmakingbase_ds"
 {
-	"matchmaking/matchmaking_base_ds.vpc" [($DEDICATED || $WIN32)]
+	"matchmaking/matchmaking_base_ds.vpc" [($DEDICATED || $WINDOWS)]
 }
 
 $Project "materialsystemtest"
@@ -807,7 +807,7 @@ $Project "mathlib"
 
 $Project "matsys_controls"
 {
-	"vgui2/matsys_controls/matsys_controls.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"vgui2/matsys_controls/matsys_controls.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 $Project "matsys_regressiontest"
@@ -898,7 +898,7 @@ $Project "mysql_wrapper"
 
 $Project "missionchooser"
 {
-	"missionchooser/missionchooser.vpc" [$WIN32]
+	"missionchooser/missionchooser.vpc" [$WINDOWS]
 }
 
 //$Project "networksystem"
@@ -953,12 +953,12 @@ $Project "particle_import"
 
 $Project "particles"
 {
-	"particles/particles.vpc" [$WIN32 || $X360 || $DEDICATED || $OSX32 || $OSX64 || $LINUX || $PS3]
+	"particles/particles.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $OSX32 || $OSX64 || $LINUX || $PS3]
 }
 
 $Project "vpklib"
 {
-	"vpklib/vpklib.vpc" [$WIN32 || $OSX32 || $OSX64 || $LINUX]
+	"vpklib/vpklib.vpc" [$WIN32 || $WIN64 || $OSX32 || $OSX64 || $LINUX]
 }
 
 $Project "vpk"
@@ -968,7 +968,7 @@ $Project "vpk"
 
 $Project "p2map_publish"
 {
-	"utils/p2map_publish/p2map_publish.vpc" [$WIN32||$POSIX]
+	"utils/p2map_publish/p2map_publish.vpc" [$WINDOWS||$POSIX]
 }
 
 $Project "paginate"
@@ -1038,12 +1038,12 @@ $Project "puzzlemaker"
 
 $Project "puzzlemaker_lib"
 {
-	"puzzlemaker/puzzlemaker_lib.vpc" [ $OSXALL || $LINUX || $WIN32 ]
+	"puzzlemaker/puzzlemaker_lib.vpc" [ $OSXALL || $LINUX || $WINDOWS ]
 }
 
 $Project "puzzlemaker_dll"
 {
-	"puzzlemaker/puzzlemaker_dll.vpc" [ $OSXALL || $LINUX || ( $WIN32 && !$RETAIL ) ]
+	"puzzlemaker/puzzlemaker_dll.vpc" [ $OSXALL || $LINUX || ( $WINDOWS && !$RETAIL ) ]
 }
 
 $Project "printbones"
@@ -1089,7 +1089,7 @@ $Project "qthello"
 
 $Project "raytrace"
 {
-	"raytrace/raytrace.vpc" [$WIN32||$X360||$POSIX||$PS3]
+	"raytrace/raytrace.vpc" [$WIN32||$WIN64||$X360||$POSIX||$PS3]
 }
 
 $Project "remotebuild"
@@ -1144,7 +1144,7 @@ $Project "sampletool"
 
 $Project "scenefilecache"
 {
-	"scenefilecache/scenefilecache.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"scenefilecache/scenefilecache.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "scenemanager"
@@ -1174,7 +1174,7 @@ $Project "SDKLauncher"
 
 $Project "server"
 {
-	"game/server/server_portal2.vpc"	[($WIN32 || $X360 || $PS3|| $POSIX) && $PORTAL2]
+	"game/server/server_portal2.vpc"	[($WINDOWS || $X360 || $PS3|| $POSIX) && $PORTAL2]
 }
 
 $Project "serverbrowser"
@@ -1219,7 +1219,7 @@ $Project "remoteshadercompile"
 
 $Project "shaderapidx9"
 {
-	"materialsystem/shaderapidx9/shaderapidx9.vpc" [$WIN32||$X360||$POSIX]
+	"materialsystem/shaderapidx9/shaderapidx9.vpc" [$WIN32||$WIN64||$X360||$POSIX]
 }
 
 $Project "togl"
@@ -1244,7 +1244,7 @@ $Project "shaderinfo"
 
 $Project "shaderlib"
 {
-	"materialsystem/shaderlib/shaderlib.vpc" [$WIN32 || $X360 || $DEDICATED||$POSIX]
+	"materialsystem/shaderlib/shaderlib.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED||$POSIX]
 }
 
 $Project "shader_test"
@@ -1264,7 +1264,7 @@ $Project "SMDExportMP"
 
 $Project "simdtest"
 {
-	"utils/simdtest/simdtest.vpc" [ $WIN32 || $X360 ]
+	"utils/simdtest/simdtest.vpc" [ $WIN32 || $WIN64 || $X360 ]
 }
 
 $Project "smdlexp"
@@ -1299,7 +1299,7 @@ $Project "soundedit"
 
 $Project "soundemittersystem"
 {
-	"soundemittersystem/soundemittersystem.vpc" [ $WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"soundemittersystem/soundemittersystem.vpc" [ $WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "soundsystem"
@@ -1339,12 +1339,12 @@ $Project "Status"
 
 $Project "stdshader_dbg"
 {
-	"materialsystem/stdshaders/stdshader_dbg.vpc" [$WIN32||$POSIX]
+	"materialsystem/stdshaders/stdshader_dbg.vpc" [$WIN32||$WIN64||$POSIX]
 }
 
 $Project "stdshader_dx9"
 {
-	"materialsystem/stdshaders/stdshader_dx9.vpc" [$WIN32||$X360||$POSIX]
+	"materialsystem/stdshaders/stdshader_dx9.vpc" [$WIN32||$WIN64||$X360||$POSIX]
 }
 
 $Project "SteamBackup"
@@ -1374,7 +1374,7 @@ $Project "subdbaker"
 
 $Project "studiorender"
 {
-	"studiorender/studiorender.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"studiorender/studiorender.vpc" [$WIN32||$WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "swig_datamodel_lib_python2.5"
@@ -1534,7 +1534,7 @@ $Project "tier2"
 
 $Project "tier3"
 {
-	"tier3/tier3.vpc" 	[$WIN32||$X360 || $POSIX || $PS3]
+	"tier3/tier3.vpc" 	[$WIN32||$WIN64||$X360 || $POSIX || $PS3]
 }
 
 $Project "tier1test"
@@ -1609,7 +1609,7 @@ $Project "valvelib"
 
 $Project "valve_avi"
 {
-	"avi/valve_avi.vpc" [$WIN32||$POSIX]
+	"avi/valve_avi.vpc" [$WIN32||$WIN64||$POSIX]
 }
 
 $Project "valvemaya_maya7"
@@ -1689,7 +1689,7 @@ $Project "vbsp2"
 
 $Project "vbsp2lib"
 {
-	"vbsp2lib/vbsp2lib.vpc" [$WIN32]
+	"vbsp2lib/vbsp2lib.vpc" [$WIN32||$WIN64]
 }
 
 $Project "vbspinfo"
@@ -1749,17 +1749,17 @@ $Project "vfont_decompiler"
 
 $Project "vguimatsurface"
 {
-	"vguimatsurface/vguimatsurface.vpc" [$WIN32 || $X360 || $PS3 || $POSIX]
+	"vguimatsurface/vguimatsurface.vpc" [$WIN32||$WIN64 || $X360 || $PS3 || $POSIX]
 }
 
 $Project "vgui_controls"
 {
-	"vgui2/vgui_controls/vgui_controls.vpc" [$WIN32||$X360||$POSIX||$PS3]
+	"vgui2/vgui_controls/vgui_controls.vpc" [$WIN32||$WIN64||$X360||$POSIX||$PS3]
 }
 
 $Project "vgui_dll"
 {
-	"vgui2/src/vgui_dll.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"vgui2/src/vgui_dll.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 //$Project "vguiIntro"
@@ -1774,7 +1774,7 @@ $Project "vguieditor"
 
 $Project "vgui_surfacelib"
 {
-	"vgui2/vgui_surfacelib/vgui_surfacelib.vpc" [$WIN32||$X360||$PS3||$POSIX]
+	"vgui2/vgui_surfacelib/vgui_surfacelib.vpc" [$WIN32||$WIN64||$X360||$PS3||$POSIX]
 }
 
 $Project "vgui_perftest"
@@ -1789,7 +1789,7 @@ $Project "vice"
 
 $Project "videocfg"
 {
-	"videocfg/videocfg.vpc" 	[$WIN32||$X360||$LINUX||$OSX32||$OSX64||$PS3]
+	"videocfg/videocfg.vpc" 	[$WIN32||$WIN64||$X360||$LINUX||$OSX32||$OSX64||$PS3]
 }
 
 //$Project "viewphys"
@@ -1904,7 +1904,7 @@ $Project "vpccrccheck"
 
 $Project "vphysics"
 {
-	"vphysics/vphysics.vpc"  [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX] 
+	"vphysics/vphysics.vpc"  [$WINDOWS || $X360 || $DEDICATED || $PS3 || $POSIX] 
 }
 
 $Project "vprojtomake"
@@ -1944,7 +1944,7 @@ $Project "vsblendeditor_maya2011"
 
 $Project "vscript"
 {
-	"vscript/vscript.vpc"		[($WIN32 || $X360 || $PS3 || $POSIX) && !$SOB]
+	"vscript/vscript.vpc"		[($WINDOWS || $X360 || $PS3 || $POSIX) && !$SOB]
 	"vscript/vscript_sob.vpc"	[($WIN32) && $SOB]
 }
 
@@ -2231,7 +2231,7 @@ $Project "vtex_launcher"
 
 $Project "vtf"
 {
-	"vtf/vtf.vpc" [$WIN32 || $X360 || $DEDICATED || $PS3 || $POSIX]
+	"vtf/vtf.vpc" [$WIN32 || $WIN64 || $X360 || $DEDICATED || $PS3 || $POSIX]
 }
 
 $Project "vtf2tga"

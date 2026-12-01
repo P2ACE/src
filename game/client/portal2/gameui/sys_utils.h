@@ -11,7 +11,7 @@
 #pragma once
 #endif
 
-typedef int WHANDLE;
+typedef intp WHANDLE;
 
 // ERROR HANDLING
 extern const unsigned int SYS_NO_ERROR;

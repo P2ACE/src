@@ -280,7 +280,7 @@ void CPredictedPhysicsMotionController::DoneReferencingPreviousCommands( int iCo
 		int iRemoveObjects = m_PredictionBackups[i].iStartOffset + m_PredictionBackups[i].iEntryCount;
 		if ( m_pReferencedBackup )
 		{
-			int iReferenceBackupOffset = ( (int)m_pReferencedBackup - (int)m_PredictionBackups.Base() ) - ( i * sizeof( PredictionCommandOffsets_t ) );
+			ptrdiff_t iReferenceBackupOffset = ( (const uint8 *)m_pReferencedBackup - (const uint8 *)m_PredictionBackups.Base() ) - ( i * (ptrdiff_t)sizeof( PredictionCommandOffsets_t ) );
 			m_PredictionBackups.RemoveMultipleFromHead( i );
 			if ( iReferenceBackupOffset < 0 )
 			{

@@ -122,12 +122,17 @@ struct CaselessStringLessFunctor { bool operator()( const char *a, const char *b
 struct CaselessStringEqualFunctor { bool operator()( const char *a, const char *b ) const { return Q_strcasecmp( a, b ) == 0; } };
 
 struct Mix32HashFunctor { unsigned int operator()( uint32 s ) const; };
+struct Mix64HashFunctor { unsigned int operator()( uint64 s ) const; };
 struct StringHashFunctor { unsigned int operator()( const char* s ) const; };
 struct CaselessStringHashFunctor { unsigned int operator()( const char* s ) const; };
 
 struct PointerLessFunctor { bool operator()( const void *a, const void *b ) const { return a < b; } };
 struct PointerEqualFunctor { bool operator()( const void *a, const void *b ) const { return a == b; } };
-struct PointerHashFunctor { unsigned int operator()( const void* s ) const { return Mix32HashFunctor()((uint32)s); } };
+#if defined( PLATFORM_64BITS )
+struct PointerHashFunctor { unsigned int operator()( const void* s ) const { return Mix64HashFunctor()( (uintp)s ); } };
+#else
+struct PointerHashFunctor { unsigned int operator()( const void* s ) const { return Mix32HashFunctor()( (uintp)s ); } };
+#endif
 
 
 // Generic implementation of Less and Equal functors
@@ -287,6 +292,18 @@ template <typename T> struct DefaultHashFunctor< T * > : PointerHashFunctor { };
 // Here follow the useful implementations.
 
 // Bob Jenkins's 32-bit mix function.
+inline unsigned int Mix64HashFunctor::operator()( uint64 s ) const
+{
+	s = ( ~s ) + ( s << 21 );
+	s = s ^ ( s >> 24 );
+	s = ( s + ( s << 3 ) ) + ( s << 8 );
+	s = s ^ ( s >> 14 );
+	s = ( s + ( s << 2 ) ) + ( s << 4 );
+	s = s ^ ( s >> 28 );
+	s = s + ( s << 31 );
+	return (unsigned int)s;
+}
+
 inline unsigned int Mix32HashFunctor::operator()( uint32 n ) const
 {
 	// Perform a mixture of the bits in n, where each bit

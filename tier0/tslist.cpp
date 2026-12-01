@@ -5,6 +5,10 @@
 //=============================================================================
 
 #include "pch_tier0.h"
+#if defined( PLATFORM_WINDOWS_PC64 )
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include "tier0/tslist.h"
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
@@ -14,6 +18,31 @@
 #include "tier0/threadtools.h"											// for rand()
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
+
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+void TSList_InitializeHead( TSLHead_t *pHead )
+{
+	COMPILE_TIME_ASSERT( sizeof( TSLHead_t ) == sizeof( SLIST_HEADER ) );
+	COMPILE_TIME_ASSERT( sizeof( TSLNodeBase_t ) == sizeof( SLIST_ENTRY ) );
+	InitializeSListHead( reinterpret_cast< PSLIST_HEADER >( pHead ) );
+}
+TSLNodeBase_t *TSList_Push( TSLHead_t *pHead, TSLNodeBase_t *pNode )
+{
+	return reinterpret_cast< TSLNodeBase_t * >( InterlockedPushEntrySList( reinterpret_cast< PSLIST_HEADER >( pHead ), reinterpret_cast< PSLIST_ENTRY >( pNode ) ) );
+}
+TSLNodeBase_t *TSList_Pop( TSLHead_t *pHead )
+{
+	return reinterpret_cast< TSLNodeBase_t * >( InterlockedPopEntrySList( reinterpret_cast< PSLIST_HEADER >( pHead ) ) );
+}
+TSLNodeBase_t *TSList_Flush( TSLHead_t *pHead )
+{
+	return reinterpret_cast< TSLNodeBase_t * >( InterlockedFlushSList( reinterpret_cast< PSLIST_HEADER >( pHead ) ) );
+}
+int TSList_QueryDepth( const TSLHead_t *pHead )
+{
+	return QueryDepthSList( const_cast< PSLIST_HEADER >( reinterpret_cast< const SLIST_HEADER * >( pHead ) ) );
+}
+#endif
 
 extern ThreadHandle_t * CreateTestThreads( ThreadFunc_t fnThread, int numThreads, int nProcessorsToDistribute );
 extern void JoinTestThreads( ThreadHandle_t *pHandles );

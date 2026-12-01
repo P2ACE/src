@@ -8,16 +8,37 @@ $Macro SRCDIR		".."
 $Macro OUTBINDIR	"$SRCDIR\..\game"
 
 $Macro OUTBINNAME	"srcds"			[$WIN32]
+$Macro OUTBINNAME	"srcds_win64"	[$WIN64]
 $Macro OUTBINNAME	"srcds_linux" 	[$LINUX && !$CYGWIN]
 $Macro OUTBINNAME	"srcds_osx" 	[$OSX32 || $OSX64]
 $Macro OUTBINNAME	"srcds_cygwin" 	[$CYGWIN && $DEDICATED]
 $Include "$SRCDIR\vpc_scripts\source_exe_base.vpc"
+$Macro OUTBINDIR	"$SRCDIR\..\game" [$WIN64]
 
 $Configuration
 {
 	$Linker
 	{
 		$AdditionalDependencies				"$BASE Advapi32.lib" [$WINDOWS]
+	}
+
+	$PostBuildEvent [$WIN64]
+	{
+		$CommandLine		"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $OUTBINDIR\$(TargetFileName) $SRCDIR" "\n" \
+							"copy $QUOTE$(TargetDir)$QUOTE$(TargetFileName) $OUTBINDIR\$(TargetFileName)" "\n" \
+							"if ERRORLEVEL 1 goto BuildEventFailed" "\n" \
+							"if exist $QUOTE$(TargetDir)$QUOTE$(TargetName).map copy $QUOTE$(TargetDir)$QUOTE$(TargetName).map $OUTBINDIR\$(TargetName).map" "\n" \
+							"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $OUTBINDIR\$(TargetName).pdb $SRCDIR" "\n" \
+							"copy $QUOTE$(TargetDir)$QUOTE$(TargetName).pdb $OUTBINDIR\$(TargetName).pdb" "\n" \
+							"if ERRORLEVEL 1 goto BuildEventFailed" "\n" \
+							"goto BuildEventOK" "\n" \
+							":BuildEventFailed" "\n" \
+							"echo *** ERROR! PostBuildStep FAILED for $(ProjectName)! EXE or DLL is probably running. ***" "\n" \
+							"del /q $QUOTE$(TargetDir)$QUOTE$(TargetFileName)" "\n" \
+							"exit 1" "\n" \
+							":BuildEventOK" "\n"
+		$Description		"Publishing to $OUTBINDIR"
+		$ExcludedFromBuild	"No"
 	}
 }
 

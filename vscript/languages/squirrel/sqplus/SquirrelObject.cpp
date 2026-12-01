@@ -149,7 +149,7 @@ int SquirrelObject::Len() const
 	sq_settop(SquirrelVM::_VM,top); \
 	return ret;
 
-BOOL SquirrelObject::SetValue(INT key,const SquirrelObject &val)
+BOOL SquirrelObject::SetValue(SQInteger key,const SquirrelObject &val)
 {
 	_SETVALUE_INT_BEGIN
 	sq_pushobject(SquirrelVM::_VM,val._o);
@@ -394,13 +394,13 @@ FLOAT SquirrelObject::GetFloat(INT key) const
 
 INT SquirrelObject::GetInt(INT key) const
 {
-	INT ret = 0;
+	SQInteger ret = 0;
 	if(GetSlot(key)) {
 		sq_getinteger(SquirrelVM::_VM,-1,&ret);
 		sq_pop(SquirrelVM::_VM,1);
 	}
 	sq_pop(SquirrelVM::_VM,1);
-	return ret;
+	return (INT)ret;
 }
 
 const SQChar *SquirrelObject::GetString(INT key) const
@@ -481,13 +481,13 @@ FLOAT SquirrelObject::GetFloat(const SQChar *key) const
 
 INT SquirrelObject::GetInt(const SQChar *key) const
 {
-	INT ret = 0;
+	SQInteger ret = 0;
 	if(GetSlot(key)) {
 		sq_getinteger(SquirrelVM::_VM,-1,&ret);
 		sq_pop(SquirrelVM::_VM,1);
 	}
 	sq_pop(SquirrelVM::_VM,1);
-	return ret;
+	return (INT)ret;
 }
 
 const SQChar *SquirrelObject::GetString(const SQChar *key) const

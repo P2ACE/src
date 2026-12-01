@@ -280,7 +280,7 @@ sub ShaderPrep
     my $basename = shift;
 
     $ENV{DIRECTX_SDK_VER}='pc09.00';
-    $ENV{DIRECTX_SDK_BIN_DIR}='dx9sdk\\utilities';
+    $ENV{DIRECTX_SDK_BIN_DIR}='thirdparty\\dxsdk\\utilities';
     $ENV{PATH} .= ";..\\..\\devtools\\bin";
 
     my $src_base = "../..";

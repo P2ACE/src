@@ -230,8 +230,8 @@ void CVPhysicsVirtualMeshWriter::UnpackCompactLedgeFromHull( IVP_Compact_Ledge *
 	pLedge->n_triangles = pHull->triangleCount;
 	pLedge->has_chilren_flag = isVirtualLedge ? IVP_TRUE : IVP_FALSE;
 
-	// Make the offset -pLedge so the result is a NULL ledgetree node - we haven't needed to create one of these as of yet
-	pLedge->ledgetree_node_offset = -((int)pLedge);
+	// Make the offset 0 so get_ledgetree_node() returns NULL - we haven't needed to create one of these as of yet
+	pLedge->ledgetree_node_offset = 0;
 
 	// keep track of which triangle edge referenced this edge (so the next one can swap the order and point to the first one)
 	int forwardEdgeIndex[255];
@@ -466,7 +466,7 @@ IVP_Compact_Ledge *CVPhysicsVirtualMeshWriter::ConvertPolyhedronToLedge( const C
 	pLedge->set_size( nMemSize );
 	pLedge->n_triangles = nTriangleCount;
 	pLedge->has_chilren_flag = IVP_FALSE;
-	pLedge->ledgetree_node_offset = -((int)pLedge);
+	pLedge->ledgetree_node_offset = 0;
 
 	int nTriIndex = 0;
 	for ( int i = 0; i < pPoly->iPolygonCount; i++ )

@@ -101,7 +101,7 @@ BEGIN_PREDICTION_DATA( C_ProjectedWallEntity )
 	DEFINE_PRED_FIELD( m_vWorldSpace_WallMins, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_vWorldSpace_WallMaxs, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),
 
-	DEFINE_FIELD( m_pActiveCollideable, FIELD_INTEGER ), //there is no generic pointer field type. Use integer based on the assumption that it's the same size (compile time asserted below) and a memcpy
+	DEFINE_ARRAY( m_pActiveCollideable, FIELD_INTEGER, sizeof( CPhysCollide * ) / sizeof( int ) ), //there is no generic pointer field type. Use integer array matching pointer size (compile time asserted below) and a memcpy
 	DEFINE_FIELD( m_flParticleUpdateTime, FIELD_FLOAT ),
 END_PREDICTION_DATA()
 
@@ -1004,7 +1004,7 @@ void C_ProjectedWallEntity::PostDataUpdate( DataUpdateType_t updateType )
 				
 					//grab the pointer from the predicted frame
 					CPhysCollide *pPredictedCollide;
-					Q_memcpy( &pPredictedCollide, predictedFrame + s_iActiveCollideableFlatFieldOffset, sizeof( int ) );
+					Q_memcpy( &pPredictedCollide, predictedFrame + s_iActiveCollideableFlatFieldOffset, sizeof( pPredictedCollide ) );
 
 					if( pPredictedCollide )
 					{
@@ -1254,7 +1254,7 @@ void C_ProjectedWallEntity::ProjectWall( void )
 		// use that bounding area as localspace size
 		SetSize( vSetMins, vSetMaxs );
 
-		COMPILE_TIME_ASSERT( FIELD_SIZE( FIELD_INTEGER ) == sizeof( CPhysCollide * ) );
+		COMPILE_TIME_ASSERT( ( sizeof( CPhysCollide * ) % FIELD_SIZE( FIELD_INTEGER ) ) == 0 );
 		m_pActiveCollideable = m_WallCollideables[iValidIndex].pCollideable;
 	}
 

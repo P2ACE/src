@@ -23,7 +23,7 @@ $Configuration
 {
 	$Compiler
 	{
-		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\dx9sdk\include"				[$WIN32]
+		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\thirdparty\dxsdk\include"				[$WIN32]
 		$AdditionalIncludeDirectories	"$BASE;$(XEDK)\include\win32\vs2005"		[$WIN32 && $VS2005]
 		$AdditionalIncludeDirectories	"$BASE;$(XEDK)\include\win32"				[$WIN32 && $VS2010]
 		$AdditionalIncludeDirectories	"$BASE;$(XEDK)\include\xbox"				[$X360]

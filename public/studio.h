@@ -1410,11 +1410,16 @@ struct mstudiotexture_t
 	int						flags;
 	int						used;
     int						unused1;
+#ifdef PLATFORM_64BITS
+	int						unused[12];
+#else
 	mutable IMaterial		*material;  // fixme: this needs to go away . .isn't used by the engine, but is used by studiomdl
 	mutable void			*clientmaterial;	// gary, replace with client material pointer if used
 	
 	int						unused[10];
+#endif
 };
+COMPILE_TIME_ASSERT( sizeof( mstudiotexture_t ) == 64 );
 
 // eyeball
 struct mstudioeyeball_t
@@ -1491,6 +1496,9 @@ struct mstudioiface_t
 
 struct mstudiomodel_t;
 
+#ifdef PLATFORM_64BITS
+#pragma pack( push, 4 )
+#endif
 struct mstudio_modelvertexdata_t
 {
 	DECLARE_BYTESWAP_DATADESC();
@@ -1522,12 +1530,23 @@ struct mstudio_meshvertexdata_t
 	int					GetModelVertexIndex( int i ) const;
 	int					GetGlobalVertexIndex( int i ) const;
 
+#ifdef PLATFORM_64BITS
+	// indirection to this mesh's model's vertex data (moved after numLODVertexes to preserve disk offsets)
+	int					unused_modelvertexdata;
+
+	// used for fixup calcs when culling top level lods
+	// expected number of mesh verts at desired lod
+	int					numLODVertexes[MAX_NUM_LODS];
+
+	const mstudio_modelvertexdata_t	*modelvertexdata;
+#else
 	// indirection to this mesh's model's vertex data
 	const mstudio_modelvertexdata_t	*modelvertexdata;
 
 	// used for fixup calcs when culling top level lods
 	// expected number of mesh verts at desired lod
 	int					numLODVertexes[MAX_NUM_LODS];
+#endif
 };
 
 struct mstudiomesh_t
@@ -1560,7 +1579,11 @@ struct mstudiomesh_t
 
 	mstudio_meshvertexdata_t vertexdata;
 
+#ifdef PLATFORM_64BITS
+	int					unused[6]; // 64b - 2 ints consumed by relocated 8-byte modelvertexdata pointer
+#else
 	int					unused[8]; // remove as appropriate
+#endif
 
 	mstudiomesh_t(){}
 private:
@@ -1604,8 +1627,17 @@ struct mstudiomodel_t
 
 	mstudio_modelvertexdata_t vertexdata;
 
+#ifdef PLATFORM_64BITS
+	int					unused[6];		// 64b - 2 ints consumed by 2x 8-byte vertexdata pointers
+#else
 	int					unused[8];		// remove as appropriate
+#endif
 };
+#ifdef PLATFORM_64BITS
+#pragma pack( pop )
+#endif
+COMPILE_TIME_ASSERT( sizeof( mstudiomesh_t ) == 116 );
+COMPILE_TIME_ASSERT( sizeof( mstudiomodel_t ) == 148 );
 
 inline bool mstudio_modelvertexdata_t::HasTangentData( void ) const 
 {
@@ -2346,6 +2378,9 @@ struct vertexFileFixup_t
 
 // NOTE! Next time we up the .mdl file format, remove studiohdr2_t
 // and insert all fields in this structure into studiohdr_t.
+#ifdef PLATFORM_64BITS
+#pragma pack( push, 4 )
+#endif
 struct studiohdr2_t
 {
 	// NOTE: For forward compat, make sure any methods in this struct
@@ -2371,8 +2406,20 @@ struct studiohdr2_t
 	int m_nBoneFlexDriverIndex;
 	inline mstudioboneflexdriver_t *pBoneFlexDriver( int i ) const { Assert( i >= 0 && i < m_nBoneFlexDriverCount ); return (mstudioboneflexdriver_t *)(((byte *)this) + m_nBoneFlexDriverIndex) + i; }
 
+#ifdef PLATFORM_64BITS
+	mutable void		*virtualModel;
+	mutable void		*animblockModel;
+	void				*pVertexBase;
+	void				*pIndexBase;
+	int reserved[48];
+#else
 	int reserved[56];
+#endif
 };
+#ifdef PLATFORM_64BITS
+#pragma pack( pop )
+#endif
+COMPILE_TIME_ASSERT( sizeof( studiohdr2_t ) == 256 );
 
 struct studiohdr_t
 {
@@ -2616,7 +2663,11 @@ struct studiohdr_t
 	const studiohdr_t	*FindModel( void **cache, char const *modelname ) const;
 
 	// implementation specific back pointer to virtual data
+#ifdef PLATFORM_64BITS
+	mutable int32		unused_virtualModel;
+#else
 	mutable void		*virtualModel;
+#endif
 	virtualmodel_t		*GetVirtualModel( void ) const;
 
 	// for demand loaded animation blocks
@@ -2625,7 +2676,11 @@ struct studiohdr_t
 	int					numanimblocks;
 	int					animblockindex;
 	inline mstudioanimblock_t *pAnimBlock( int i ) const { Assert( i > 0 && i < numanimblocks); return (mstudioanimblock_t *)(((byte *)this) + animblockindex) + i; };
+#ifdef PLATFORM_64BITS
+	mutable int32		unused_animblockModel;
+#else
 	mutable void		*animblockModel;
+#endif
 	byte *				GetAnimBlock( int i, bool preloadIfMissing = true ) const;
 	bool				hasAnimBlockBeenPreloaded( int i ) const;
 
@@ -2634,8 +2689,13 @@ struct studiohdr_t
 
 	// used by tools only that don't cache, but persist mdl's peer data
 	// engine uses virtualModel to back link to cache pointers
+#ifdef PLATFORM_64BITS
+	int32				unused_pVertexBase;
+	int32				unused_pIndexBase;
+#else
 	void				*pVertexBase;
 	void				*pIndexBase;
+#endif
 
 	// if STUDIOHDR_FLAGS_CONSTANT_DIRECTIONAL_LIGHT_DOT is set,
 	// this value is used to calculate directional components of lighting 
@@ -2688,6 +2748,22 @@ struct studiohdr_t
 	// or add your stuff to studiohdr2_t. See NumSrcBoneTransforms/SrcBoneTransform for the pattern to use.
 	int					unused2[1];
 
+#ifdef PLATFORM_64BITS
+	inline void *		VirtualModel() const { return studiohdr2index ? pStudioHdr2()->virtualModel : (void *)(uintp)(uint32)unused_virtualModel; }
+	inline void			SetVirtualModel( void *ptr ) const { if ( studiohdr2index ) { pStudioHdr2()->virtualModel = ptr; } else { unused_virtualModel = (int32)(intp)ptr; } }
+	inline void *		VertexBase() const { return studiohdr2index ? pStudioHdr2()->pVertexBase : NULL; }
+	inline void			SetVertexBase( void *ptr ) const { Assert( studiohdr2index ); if ( studiohdr2index ) { pStudioHdr2()->pVertexBase = ptr; } }
+	inline void *		IndexBase() const { return studiohdr2index ? pStudioHdr2()->pIndexBase : NULL; }
+	inline void			SetIndexBase( void *ptr ) const { Assert( studiohdr2index ); if ( studiohdr2index ) { pStudioHdr2()->pIndexBase = ptr; } }
+#else
+	inline void *		VirtualModel() const { return virtualModel; }
+	inline void			SetVirtualModel( void *ptr ) const { virtualModel = ptr; }
+	inline void *		VertexBase() const { return pVertexBase; }
+	inline void			SetVertexBase( void *ptr ) { pVertexBase = ptr; }
+	inline void *		IndexBase() const { return pIndexBase; }
+	inline void			SetIndexBase( void *ptr ) { pIndexBase = ptr; }
+#endif
+
 	studiohdr_t() {}
 
 private:
@@ -2696,6 +2772,7 @@ private:
 
 	friend struct virtualmodel_t;
 };
+COMPILE_TIME_ASSERT( sizeof( studiohdr_t ) == 408 );
 
 
 

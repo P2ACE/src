@@ -1767,7 +1767,7 @@ void CVPC::SetMacrosAndConditionals()
 		}
 		else
 		{
-			SetMacro( "PLATSUBDIR", "\\x64", false );
+			SetMacro( "PLATSUBDIR", "\\win64", false );
 		}
 		SetConditional( "WINDOWS" );
 

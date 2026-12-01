@@ -272,14 +272,22 @@ class CUtlFilenameSymbolTable
 	{
 		FileNameHandleInternal_t()
 		{
+			COMPILE_TIME_ASSERT( sizeof( *this ) == sizeof( FileNameHandle_t ) );
 			path = 0;
 			file = 0;
+#ifdef PLATFORM_64BITS
+			pad = 0;
+#endif
 		}
 
 		// Part before the final '/' character
 		unsigned short path;
 		// Part after the final '/', including extension
 		unsigned short file;
+#ifdef PLATFORM_64BITS
+		// Padding to match 8-byte FileNameHandle_t so high 32 bits are always zeroed
+		unsigned int pad;
+#endif
 	};
 
 public:

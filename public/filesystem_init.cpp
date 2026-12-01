@@ -310,7 +310,11 @@ void AddLanguageGameDir( IFileSystem *pFileSystem, const char *pLocation, const 
 void AddGameBinDir( IFileSystem *pFileSystem, const char *pLocation, bool bForceHead = false )
 {
 	char temp[MAX_PATH];
+#ifdef _WIN64
+	Q_snprintf( temp, sizeof(temp), "%s%cbin%cwin64", pLocation, CORRECT_PATH_SEPARATOR, CORRECT_PATH_SEPARATOR );
+#else
 	Q_snprintf( temp, sizeof(temp), "%s%cbin", pLocation, CORRECT_PATH_SEPARATOR );
+#endif
 	pFileSystem->AddSearchPath( temp, "GAMEBIN", bForceHead ? PATH_ADD_TO_HEAD : PATH_ADD_TO_TAIL );
 }
 
@@ -376,7 +380,11 @@ bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 		}
 		if ( pProject )
 		{
+#ifdef _WIN64
+			Q_snprintf( exedir, exeDirLen, "%s%c..%cbin%cwin64", pProject, CORRECT_PATH_SEPARATOR, CORRECT_PATH_SEPARATOR, CORRECT_PATH_SEPARATOR );
+#else
 			Q_snprintf( exedir, exeDirLen, "%s%c..%cbin", pProject, CORRECT_PATH_SEPARATOR, CORRECT_PATH_SEPARATOR );
+#endif
 			return true;
 		}
 		return false;
@@ -400,6 +408,23 @@ bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 
 	// Return the bin directory as the executable dir if it's not in there
 	// because that's really where we're running from...
+#ifdef _WIN64
+	char ext[MAX_PATH];
+	Q_StrRight( exedir, 10, ext, sizeof( ext ) );
+	if ( ext[0] != CORRECT_PATH_SEPARATOR || Q_stricmp( ext + 1, "bin" CORRECT_PATH_SEPARATOR_S "win64" ) != 0 )
+	{
+		Q_StrRight( exedir, 4, ext, sizeof( ext ) );
+		if ( ext[0] != CORRECT_PATH_SEPARATOR || Q_stricmp( ext + 1, "bin" ) != 0 )
+		{
+			Q_strncat( exedir, CORRECT_PATH_SEPARATOR_S "bin" CORRECT_PATH_SEPARATOR_S "win64", exeDirLen, COPY_ALL_CHARACTERS );
+		}
+		else
+		{
+			Q_strncat( exedir, CORRECT_PATH_SEPARATOR_S "win64", exeDirLen, COPY_ALL_CHARACTERS );
+		}
+		Q_FixSlashes( exedir );
+	}
+#else
 	char ext[MAX_PATH];
 	Q_StrRight( exedir, 4, ext, sizeof( ext ) );
 	if ( ext[0] != CORRECT_PATH_SEPARATOR || Q_stricmp( ext+1, "bin" ) != 0 )
@@ -408,6 +433,7 @@ bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 		Q_strncat( exedir, "bin", exeDirLen, COPY_ALL_CHARACTERS );
 		Q_FixSlashes( exedir );
 	}
+#endif
 	
 	return true;
 }
@@ -422,6 +448,9 @@ static bool FileSystem_GetBaseDir( char *baseDir, int baseDirLen )
 	if ( FileSystem_GetExecutableDir( baseDir, baseDirLen ) )
 	{
 		Q_StripFilename( baseDir );
+#ifdef _WIN64
+		Q_StripFilename( baseDir );
+#endif
 		return true;
 	}
 

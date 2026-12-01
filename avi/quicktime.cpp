@@ -22,7 +22,7 @@
 #if defined ( WIN32 )
  #if defined ( QUICKTIME_VIDEO )
 	#include <WinDef.h>
-	#include <../dx9sdk/include/dsound.h>
+	#include <../thirdparty/dxsdk/include/dsound.h>
  #endif
 #endif
 

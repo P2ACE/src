@@ -110,7 +110,7 @@ portable_samplepair_t * DuplicateSamplePairs(portable_samplepair_t * pInputBuffe
 
 	portable_samplepair_t * pSamePairs = (portable_samplepair_t *)MemAlloc_AllocAligned( sizeof( portable_samplepair_t ) * ( SAMPLES_BEFORE + nSampleCount + SAMPLES_AFTER ), 16 );
 	// Because we are allocating a big size, we have a 16 bytes alignment on allocation
-	Assert( ( (int)pSamePairs & 0xf ) == 0 );
+	Assert( ( (intp)pSamePairs & 0xf ) == 0 );
 	memset( pSamePairs, FILL_PATTERN, SAMPLES_BEFORE * sizeof( portable_samplepair_t ) );
 	pSamePairs += SAMPLES_BEFORE;
 	memcpy( pSamePairs, pInputBuffer, nSampleCount * sizeof( portable_samplepair_t ) );
@@ -120,7 +120,7 @@ portable_samplepair_t * DuplicateSamplePairs(portable_samplepair_t * pInputBuffe
 
 void FreeDuplicatedSamplePairs( portable_samplepair_t * pInputBuffer, int nSampleCount )
 {
-	Assert( ( (int)pInputBuffer & 0xf ) == 0 );
+	Assert( ( (intp)pInputBuffer & 0xf ) == 0 );
 
 	if ( nSampleCount == 1 )
 	{
@@ -4099,7 +4099,7 @@ inline void RVA_GetNext_Opt( rva_t *pRva, portable_samplepair_t * pBuffer, int n
 	int nSizeToAllocate = ALIGN_VALUE( nSizeToUse, CACHE_LINE_SIZE );			// Align on 128 as we are going to clear per cache-line
 
 	LocalOutputSample_t * pOutputSample = (LocalOutputSample_t *)alloca( nSizeToAllocate + CACHE_LINE_SIZE);	// One more cache line as we are going to clear more than necessary...
-	pOutputSample = (LocalOutputSample_t *)ALIGN_VALUE( (int)pOutputSample, CACHE_LINE_SIZE );
+	pOutputSample = (LocalOutputSample_t *)ALIGN_VALUE( (intp)pOutputSample, CACHE_LINE_SIZE );
 
 	int nNumberOfCacheLinesToClear = ALIGN_VALUE( nSizeToAllocate, CACHE_LINE_SIZE ) / CACHE_LINE_SIZE;
 	LocalOutputSample_t * pCurrentCacheLine = pOutputSample;
@@ -5100,7 +5100,7 @@ inline void DFR_GetNext_Opt ( dfr_t *pdfr, portable_samplepair_t * pBuffer, int 
 	int nSizeToAllocate = ALIGN_VALUE( nSizeToUse, CACHE_LINE_SIZE );			// Align on 128 as we are going to clear per cache-line
 
 	LocalOutputSample_t * pOutputSample = (LocalOutputSample_t *)alloca( nSizeToAllocate + CACHE_LINE_SIZE);	// One more cache line as we are going to clear more than necessary...
-	pOutputSample = (LocalOutputSample_t *)ALIGN_VALUE( (int)pOutputSample, CACHE_LINE_SIZE );
+	pOutputSample = (LocalOutputSample_t *)ALIGN_VALUE( (intp)pOutputSample, CACHE_LINE_SIZE );
 
 	int nNumberOfCacheLinesToClear = ALIGN_VALUE( nSizeToAllocate, CACHE_LINE_SIZE ) / CACHE_LINE_SIZE;
 	LocalOutputSample_t * pCurrentCacheLine = pOutputSample;

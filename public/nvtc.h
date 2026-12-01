@@ -21,7 +21,7 @@
 #if _MSC_VER >= 1400
 // This assumes that src\public is somewhere on the path
 // ddraw.h doesn't actually live in the system headers in VS2005.
-#include "..\dx9sdk\include\ddraw.h"
+#include <ddraw.h>
 #else
 #include <ddraw.h>
 #endif

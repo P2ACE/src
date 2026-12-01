@@ -285,7 +285,7 @@ bool CMemoryStack::CommitTo( byte *pNextAlloc ) RESTRICT
 
 #ifdef MEMSTACK_VIRTUAL_MEMORY_AVAILABLE
 	unsigned char *	pNewCommitLimit = AlignValue( pNextAlloc, m_commitSize );
-	unsigned 		commitSize 		= pNewCommitLimit - m_pCommitLimit;
+	ptrdiff_t		commitSize		= pNewCommitLimit - m_pCommitLimit;
 	
 	if( m_pCommitLimit + commitSize > m_pAllocLimit )
 	{
@@ -322,7 +322,7 @@ bool CMemoryStack::CommitTo( byte *pNextAlloc ) RESTRICT
 		if ( pNewCommitLimit < m_pCommitLimit )
 		{
 			RegisterDeallocation(false);
-			unsigned decommitSize = m_pCommitLimit - pNewCommitLimit;
+			ptrdiff_t decommitSize = m_pCommitLimit - pNewCommitLimit;
 #ifdef _WIN32
 			VirtualFree( pNewCommitLimit, decommitSize, MEM_DECOMMIT );
 #else

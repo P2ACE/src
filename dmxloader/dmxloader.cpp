@@ -35,7 +35,11 @@ void BeginDMXContext( )
 
 	if ( !s_bAllocatorInitialized )
 	{
-		s_DMXAllocator.Init( "DMXAlloc", 2 * 1024 * 1024, 0, 0, 4 );
+	#ifdef PLATFORM_64BITS
+	s_DMXAllocator.Init( "DMXAlloc", 8 * 1024 * 1024, 0, 0, 4 );
+#else
+	s_DMXAllocator.Init( "DMXAlloc", 2 * 1024 * 1024, 0, 0, 4 );
+#endif
 		s_bAllocatorInitialized = true;
 	}
 

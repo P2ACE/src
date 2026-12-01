@@ -36,7 +36,7 @@ set SHADERINCPATH=vshtmp9/... fxctmp9/...
 
 
 set DIRECTX_SDK_VER=pc09.00
-set DIRECTX_SDK_BIN_DIR=dx9sdk\utilities
+set DIRECTX_SDK_BIN_DIR=thirdparty\dxsdk\utilities
 
 if /i "%2" == "-x360" goto dx_sdk_x360
 if /i "%2" == "-ps3" goto dx_sdk_ps3

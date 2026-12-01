@@ -24,7 +24,7 @@
 #include "mathlib/expressioncalculator.h"
 #include "vgui/vguihelpers.h"
 
-static long		hDLLThirdParty	= 0L;
+static intp		hDLLThirdParty	= 0;
 
 //-----------------------------------------------------------------------------
 // Modules...
@@ -259,6 +259,15 @@ const char *UTIL_GetExecutableDir( )
 
 	// Return the bin directory as the executable dir if it's not in there
 	// because that's really where we're running from...
+#ifdef _WIN64
+	char ext[MAX_PATH];
+	Q_StrRight( exedir, 10, ext, sizeof( ext ) );
+	if ( ext[0] != CORRECT_PATH_SEPARATOR || Q_stricmp( ext + 1, "bin" CORRECT_PATH_SEPARATOR_S "win64" ) != 0 )
+	{
+		Q_strncat( exedir, "\\bin\\win64", sizeof( exedir ), COPY_ALL_CHARACTERS );
+		Q_FixSlashes( exedir );
+	}
+#else
 	int exeLen = strlen(exedir);
 	if ( 	exedir[exeLen-4] != CORRECT_PATH_SEPARATOR || 
 		exedir[exeLen-3] != 'b' || 
@@ -268,6 +277,7 @@ const char *UTIL_GetExecutableDir( )
 		Q_strncat( exedir, "\\bin", sizeof( exedir ), COPY_ALL_CHARACTERS );
 		Q_FixSlashes( exedir );
 	}
+#endif
 
 	return exedir;
 }

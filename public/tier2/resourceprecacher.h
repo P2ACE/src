@@ -84,7 +84,7 @@ abstract_class IPrecacheHandler
 {
 public:
 	virtual void CacheResource( PrecacheResourceType_t nType, const char *pName, 
-		bool bPrecache, ResourceList_t hResourceList, int *pIndex = NULL ) = 0;
+		bool bPrecache, ResourceList_t hResourceList, void *pIndex = NULL ) = 0;
 };
 
 //-----------------------------------------------------------------------------
@@ -158,19 +158,15 @@ public:													\
 // Resource precache definitions
 // NOTE: PRECACHE_INDEX_CONDITIONAL doesn't initialize the index to 0
 // on the assumption that some other conditional will
-#ifdef _WIN64
-#error "PRECACHE_INDEX and PRECACHE_INDEX_CONDITIONAL won't work in 64 bit because the old-school particle mgr is sending ptr data types into here. Hopefully the old-school particle mgr will die before this is an issue."
-#endif
-
 #define	PRECACHE( _type, _name )				pPrecacheHandler->CacheResource( _type, _name, bPrecache, hResourceList, NULL ); 
-#define	PRECACHE_INDEX( _type, _name, _index )	pPrecacheHandler->CacheResource( _type, _name, bPrecache, hResourceList, (int*)( &(_index) ) ); 
+#define	PRECACHE_INDEX( _type, _name, _index )	pPrecacheHandler->CacheResource( _type, _name, bPrecache, hResourceList, (void*)( &(_index) ) ); 
 #define	PRECACHE_CONDITIONAL( _type, _name, _condition )			\
 	if ( !bIgnoreConditionals && ( _condition ) )					\
 	pPrecacheHandler->CacheResource( _type, _name, bPrecache, hResourceList, NULL ); 
 #define	PRECACHE_INDEX_CONDITIONAL( _type, _name, _index, _func )	\
 	if ( bIgnoreConditionals || ( _condition ) )				\
 {															\
-	pPrecacheHandler->CacheResource( _type, _name, bPrecache, hResourceList, (int*)( &(_index) ) );	\
+	pPrecacheHandler->CacheResource( _type, _name, bPrecache, hResourceList, (void*)( &(_index) ) );	\
 }
 
 //End

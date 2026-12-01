@@ -754,8 +754,8 @@ void CAttractScreen::ShowFatalError( uint32 unSize )
 			Q_wcsncpy( wszBuffer, szNoSpacePart1, 2 * ( nLen1 + nLen2 + 100 ) );
 			Q_snwprintf( wszBuffer + Q_wcslen( wszBuffer ), 2*100, L"%u", nMbRequired );
 			Q_wcsncpy( wszBuffer + Q_wcslen( wszBuffer ), szNoSpacePart2, 2*( nLen2 + 1 ) );
-			char *pchErrorBuffer = new char[16];
-			Q_snprintf( pchErrorBuffer, 16, "$ptr%u", wszBuffer );
+			char *pchErrorBuffer = new char[32];
+			Q_snprintf( pchErrorBuffer, 32, "$ptr%llu", ( uint64 )( uintp )wszBuffer );
 			this->PostMessage( this, new KeyValues( "DisplayGameBootProgress", "msg", pchErrorBuffer ) );
 			return;
 		}

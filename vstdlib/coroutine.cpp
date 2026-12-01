@@ -26,6 +26,9 @@
 
 #ifdef _WIN32
 #include <setjmp.h>
+#ifdef _WIN64
+#include <intrin.h>
+#endif
 #elif defined(POSIX)
 #include <setjmp.h>
 #endif
@@ -75,7 +78,10 @@ static const int k_cubMaxCoroutineStackSize = (32 * 1024);
 
 
 #ifdef _WIN64
-extern "C" byte *GetStackPtr64();
+static __declspec(noinline) byte *GetStackPtr64()
+{
+	return reinterpret_cast< byte * >( _AddressOfReturnAddress() ) + sizeof( void * );
+}
 #define GetStackPtr( pStackPtr)		byte *pStackPtr = GetStackPtr64();
 #else
 #ifdef WIN32

@@ -24,8 +24,8 @@ $Configuration	"Debug"
 {
 	$General
 	{
-		$OutputDirectory		".\Debug_$GAMENAME"			[$WIN32]
-		$IntermediateDirectory	".\Debug_$GAMENAME"			[$WIN32]
+		$OutputDirectory		".\Debug_$GAMENAME$PLATSUBDIR"			[$WINDOWS]
+		$IntermediateDirectory	".\Debug_$GAMENAME$PLATSUBDIR"			[$WINDOWS]
 
 		$OutputDirectory		".\Debug_$GAMENAME_360"		[$X360]
 		$IntermediateDirectory	".\Debug_$GAMENAME_360"		[$X360]
@@ -36,8 +36,8 @@ $Configuration	"Release"
 {
 	$General
 	{
-		$OutputDirectory		".\Release_$GAMENAME"		[$WIN32]
-		$IntermediateDirectory	".\Release_$GAMENAME"		[$WIN32]
+		$OutputDirectory		".\Release_$GAMENAME$PLATSUBDIR"		[$WINDOWS]
+		$IntermediateDirectory	".\Release_$GAMENAME$PLATSUBDIR"		[$WINDOWS]
 
 		$OutputDirectory		".\Release_$GAMENAME_360"	[$X360]
 		$IntermediateDirectory	".\Release_$GAMENAME_360"	[$X360]
@@ -57,7 +57,7 @@ $Configuration
 
 	$Linker
 	{
-		$AdditionalDependencies			"$BASE winmm.lib" [$WIN32]
+		$AdditionalDependencies			"$BASE winmm.lib" [$WINDOWS]
 		$SystemLibraries                                                        "iconv" [$OSXALL]
 	}
 }
@@ -1112,5 +1112,6 @@ $Project
 		$Lib	vgui_controls
 		$Lib    responserules_runtime
 		$ImpLib steam_api [( $WIN32 || $POSIX || $PS3 ) && !$NO_STEAM]
+		$ImpLib steam_api64 [ $WIN64 && !$NO_STEAM ]
 	}
 }

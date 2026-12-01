@@ -226,7 +226,11 @@ void Hunk_OnMapStart( int nEstimatedBytes )
 void Memory_Init( void )
 {
 	MEM_ALLOC_CREDIT();
+#ifdef PLATFORM_64BITS
+	int nMaxBytes = 128*MB;
+#else
 	int nMaxBytes = 48*MB;
+#endif
 	const int commitIncrement = 64*KB;
 #ifndef HUNK_USE_16MB_PAGE
 	const int nInitialCommit = MIN( HUNK_COMMIT_FLOOR, nMaxBytes );

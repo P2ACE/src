@@ -39,7 +39,7 @@ class variant_t
 public:
 
 	// constructor
-	variant_t() : fieldType(FIELD_VOID), iVal(0) {}
+	variant_t() : fieldType(FIELD_VOID), iszVal(NULL_STRING) {}
 
 	inline bool Bool( void ) const						{ return( fieldType == FIELD_BOOLEAN ) ? bVal : false; }
 	inline const char *String( void ) const				{ return( fieldType == FIELD_STRING ) ? STRING(iszVal) : ToString(); }

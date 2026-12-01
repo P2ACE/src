@@ -21,7 +21,11 @@ struct AudioState_t;
 
 namespace vgui
 {
-	typedef unsigned int VPANEL;
+	#if defined( _WIN64 )
+typedef unsigned __int64 VPANEL;
+#else
+typedef unsigned int VPANEL;
+#endif
 }
 
 class CServerDemo;

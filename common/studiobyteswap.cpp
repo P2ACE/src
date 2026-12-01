@@ -20,10 +20,10 @@
 #undef ALIGN16
 #undef ALIGN32
 #undef ALIGN4
-#define ALIGN4( a ) a = (byte *)((int)((byte *)a + 3) & ~ 3)
-#define ALIGN16( a ) a = (byte *)((int)((byte *)a + 15) & ~ 15)
-#define ALIGN32( a ) a = (byte *)((int)((byte *)a + 31) & ~ 31)
-#define ALIGN64( a ) a = (byte *)((int)((byte *)a + 63) & ~ 63)
+#define ALIGN4( a ) a = (byte *)((intp)((byte *)a + 3) & ~ 3)
+#define ALIGN16( a ) a = (byte *)((intp)((byte *)a + 15) & ~ 15)
+#define ALIGN32( a ) a = (byte *)((intp)((byte *)a + 31) & ~ 31)
+#define ALIGN64( a ) a = (byte *)((intp)((byte *)a + 63) & ~ 63)
 
 // Fixup macros create variables that may not be referenced
 #pragma warning( push )
@@ -1178,8 +1178,8 @@ int ByteswapANI( studiohdr_t* pHdr, void *pDestBase, int destBaseSize, const voi
 		V_memcpy( pNewDest, pDestBase, pAnimBlock->datastart );
 		pNewDest += pAnimBlock->datastart;
 
-		int padding = AlignValue( (unsigned int)pNewDest - (unsigned int)pNewDestBase, 2048 );
-		padding -= (unsigned int)pNewDest - (unsigned int)pNewDestBase;
+		int padding = (int)( AlignValue( (uintp)pNewDest - (uintp)pNewDestBase, 2048 ) );
+		padding -= (int)( (uintp)pNewDest - (uintp)pNewDestBase );
 		pNewDest += padding;
 
 		// iterate and compress anim blocks
@@ -1191,7 +1191,7 @@ int ByteswapANI( studiohdr_t* pHdr, void *pDestBase, int destBaseSize, const voi
 			void *pInput = (byte *)pDestBase + pAnimBlock->datastart;
 			int inputSize = pAnimBlock->dataend - pAnimBlock->datastart;
 
-			pAnimBlock->datastart = (unsigned int)pNewDest - (unsigned int)pNewDestBase;
+			pAnimBlock->datastart = (int)( (uintp)pNewDest - (uintp)pNewDestBase );
 
 			void *pOutput;
 			int outputSize;
@@ -1208,11 +1208,11 @@ int ByteswapANI( studiohdr_t* pHdr, void *pDestBase, int destBaseSize, const voi
 				pNewDest += inputSize;
 			}
 
-			padding = AlignValue( (unsigned int)pNewDest - (unsigned int)pNewDestBase, 2048 );
-			padding -= (unsigned int)pNewDest - (unsigned int)pNewDestBase;
+			padding = (int)( AlignValue( (uintp)pNewDest - (uintp)pNewDestBase, 2048 ) );
+			padding -= (int)( (uintp)pNewDest - (uintp)pNewDestBase );
 			pNewDest += padding;
 
-			pAnimBlock->dataend = (unsigned int)pNewDest - (unsigned int)pNewDestBase;
+			pAnimBlock->dataend = (int)( (uintp)pNewDest - (uintp)pNewDestBase );
 		}
 
 		compressedFileSize = pNewDest - pNewDestBase;
@@ -1984,14 +1984,27 @@ BEGIN_BYTESWAP_DATADESC( studiohdr_t )
 	DEFINE_FIELD( contents, FIELD_INTEGER ),
 	DEFINE_FIELD( numincludemodels, FIELD_INTEGER ),
 	DEFINE_INDEX( includemodelindex, FIELD_INTEGER ),
+#ifdef PLATFORM_64BITS
+	DEFINE_FIELD( unused_virtualModel, FIELD_INTEGER ),			// void*
+#else
 	DEFINE_FIELD( virtualModel, FIELD_INTEGER ),				// void*
+#endif
 	DEFINE_INDEX( szanimblocknameindex, FIELD_INTEGER ),	
 	DEFINE_FIELD( numanimblocks, FIELD_INTEGER ),
 	DEFINE_INDEX( animblockindex, FIELD_INTEGER ),
+#ifdef PLATFORM_64BITS
+	DEFINE_FIELD( unused_animblockModel, FIELD_INTEGER ),		// void*
+#else
 	DEFINE_FIELD( animblockModel, FIELD_INTEGER ),				// void*
+#endif
 	DEFINE_INDEX( bonetablebynameindex, FIELD_INTEGER ),
+#ifdef PLATFORM_64BITS
+	DEFINE_FIELD( unused_pVertexBase, FIELD_INTEGER ),			// void*
+	DEFINE_FIELD( unused_pIndexBase, FIELD_INTEGER ),			// void*
+#else
 	DEFINE_FIELD( pVertexBase, FIELD_INTEGER ),					// void*
 	DEFINE_FIELD( pIndexBase, FIELD_INTEGER ),					// void*
+#endif
 	DEFINE_FIELD( constdirectionallightdot, FIELD_CHARACTER ),	// byte
 	DEFINE_FIELD( rootLOD, FIELD_CHARACTER ),					// byte
 	DEFINE_FIELD( numAllowedRootLODs, FIELD_CHARACTER ),		// byte
@@ -2016,7 +2029,15 @@ BEGIN_BYTESWAP_DATADESC( studiohdr2_t )
 	DEFINE_INDEX( sznameindex, FIELD_INTEGER ),
 	DEFINE_INDEX( m_nBoneFlexDriverCount, FIELD_INTEGER ),
 	DEFINE_INDEX( m_nBoneFlexDriverIndex, FIELD_INTEGER ),
+#ifdef PLATFORM_64BITS
+	DEFINE_FIELD( virtualModel, FIELD_INTEGER64 ),
+	DEFINE_FIELD( animblockModel, FIELD_INTEGER64 ),
+	DEFINE_FIELD( pVertexBase, FIELD_INTEGER64 ),
+	DEFINE_FIELD( pIndexBase, FIELD_INTEGER64 ),
+	DEFINE_ARRAY( reserved, FIELD_INTEGER, 48 ),
+#else
 	DEFINE_ARRAY( reserved, FIELD_INTEGER, 56 ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( mstudiobone_t )
@@ -2389,12 +2410,21 @@ BEGIN_BYTESWAP_DATADESC( mstudiomodel_t )
 	DEFINE_FIELD( numeyeballs, FIELD_INTEGER ),
 	DEFINE_INDEX( eyeballindex, FIELD_INTEGER ),
 	DEFINE_EMBEDDED( vertexdata ),
+#ifdef PLATFORM_64BITS
+	DEFINE_ARRAY( unused, FIELD_INTEGER, 6 ),
+#else
 	DEFINE_ARRAY( unused, FIELD_INTEGER, 8 ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( mstudio_modelvertexdata_t )
+#ifdef PLATFORM_64BITS
+	DEFINE_FIELD( pVertexData, FIELD_INTEGER64 ),	// void*
+	DEFINE_FIELD( pTangentData, FIELD_INTEGER64 ),	// void*
+#else
 	DEFINE_FIELD( pVertexData, FIELD_INTEGER ),		// void*
 	DEFINE_FIELD( pTangentData, FIELD_INTEGER ),	// void*
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( mstudioflexdesc_t )
@@ -2469,12 +2499,22 @@ BEGIN_BYTESWAP_DATADESC( mstudiomesh_t )
 	DEFINE_FIELD( meshid, FIELD_INTEGER ),
 	DEFINE_FIELD( center, FIELD_VECTOR ),
 	DEFINE_EMBEDDED( vertexdata ),
+#ifdef PLATFORM_64BITS
+	DEFINE_ARRAY( unused, FIELD_INTEGER, 6 ),
+#else
 	DEFINE_ARRAY( unused, FIELD_INTEGER, 8 ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( mstudio_meshvertexdata_t )
+#ifdef PLATFORM_64BITS
+	DEFINE_FIELD( unused_modelvertexdata, FIELD_INTEGER ),
+	DEFINE_ARRAY( numLODVertexes, FIELD_INTEGER, MAX_NUM_LODS ),
+	DEFINE_FIELD( modelvertexdata, FIELD_INTEGER64 ),
+#else
 	DEFINE_FIELD( modelvertexdata, FIELD_INTEGER ),	// mstudio_modelvertexdata_t*
 	DEFINE_ARRAY( numLODVertexes, FIELD_INTEGER, MAX_NUM_LODS ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( mstudioeyeball_t )
@@ -2547,9 +2587,13 @@ BEGIN_BYTESWAP_DATADESC( mstudiotexture_t )
 	DEFINE_FIELD( flags, FIELD_INTEGER ),
 	DEFINE_FIELD( used, FIELD_INTEGER ),
 	DEFINE_FIELD( unused1, FIELD_INTEGER ),
+#ifdef PLATFORM_64BITS
+	DEFINE_ARRAY( unused, FIELD_INTEGER, 12 ),
+#else
 	DEFINE_FIELD( material, FIELD_INTEGER ),		// IMaterial*
 	DEFINE_FIELD( clientmaterial, FIELD_INTEGER ),	// void*
 	DEFINE_ARRAY( unused, FIELD_INTEGER, 10 ),
+#endif
 END_BYTESWAP_DATADESC()
 
 BEGIN_BYTESWAP_DATADESC( vertexFileHeader_t )

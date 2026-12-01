@@ -8,7 +8,7 @@ $Macro GAMENAME 			"portal2"
 $Macro GENERATED_PROTO_DIR	"$SRCDIR\game\client\portal2\generated_proto"
 
 $Include "client_portal_base.vpc"
-$Include "client_econ_base.vpc"		[ ($WIN32 || $OSXALL || $LINUX) && !$NO_STEAM ]
+$Include "client_econ_base.vpc"		[ ($WINDOWS || $OSXALL || $LINUX) && !$NO_STEAM ]
 
 $Configuration
 {
@@ -17,17 +17,17 @@ $Configuration
 		$AdditionalIncludeDirectories	".\hl2;.\hl2\elements;$SRCDIR\game\shared\hl2;$SRCDIR\game\shared\episodic;..\..\public;;$SRCDIR\game\shared\multiplayer;$SRCDIR\game\shared\portal;;.\portal;.\portal2;$BASE;$SRCDIR\public\meshutils;$SRCDIR\game\client\portal2\gameui;$SRCDIR\game\shared\portal2"
 		$PreprocessorDefinitions		"$BASE;PORTAL2;PORTAL;GAMEUI_EMBEDDED;GAMEUI_EXPORTS;VERSION_SAFE_STEAM_API_INTERFACES"
 		$PreprocessorDefinitions		"$BASE;USE_CEG"								[ $WIN32 && !$NO_CEG ]		
-		$ForceIncludes					"tier0\platform.h"							[ $WIN32 ||  $POSIX  ]
+		$ForceIncludes					"tier0\platform.h"							[ $WINDOWS ||  $POSIX  ]
 
 		// The PuzzleMaker is loaded as a DLL during development (on WIN32), but for public builds it is linked as a static LIB:
 		// Always link as a static library in this branch
 		// $PreprocessorDefinitions		"$BASE;PUZZLEMAKER_DLL_IMPORT"				[ $WIN32 ]
-		$PreprocessorDefinitions		"$BASE;PORTAL2_PUZZLEMAKER"					[ $WIN32 ||  $OSXALL || $LINUX ]
+		$PreprocessorDefinitions		"$BASE;PORTAL2_PUZZLEMAKER"					[ $WINDOWS ||  $OSXALL || $LINUX ]
 	}
 
 	$Linker
 	{
-		$AdditionalDependencies			"$BASE Imm32.lib" [$WIN32]
+		$AdditionalDependencies			"$BASE Imm32.lib" [$WINDOWS]
 		$AdditionalDependencies			"$BASE libspurs_stub.a libspurs_jq_stub.a libsysutil_stub.a libsysutil_game_stub.a libnetctl_stub.a"						[$PS3]
 		$AdditionalDependencies			"$BASE $LIBCOMMON\ceglib.lib"				[ $WIN32 && !$NO_CEG ]
 		//$FunctionOrder				"$(IntDir)\functionorder.txt" 				[ $WIN32 && !$NO_CEG ]
@@ -163,7 +163,7 @@ $Project "Client (Portal 2)"
 			$File	"$SRCDIR\game\shared\portal\portal_mp_gamerules.cpp"
 			$File	"$SRCDIR\game\shared\portal\portal_mp_gamerules.h"
 
-			$Folder "Economy"	[ ($WIN32 || $OSXALL || $LINUX) && !$NO_STEAM ]
+			$Folder "Economy"	[ ($WINDOWS || $OSXALL || $LINUX) && !$NO_STEAM ]
 			{
 				$File	"portal2\portal2_econ_ui.cpp"
 				$File	"portal2\portal2_playermodelpanel.cpp"
@@ -455,7 +455,7 @@ $Project "Client (Portal 2)"
 								"portal2\gameui\portal2\vxboxlive.h"
 					}
 					
-					$Folder "Win32" [$WIN32||$POSIX]
+					$Folder "Win32" [$WINDOWS||$POSIX]
 					{
 						$File	"portal2\gameui\portal2\vaddonassociation.cpp" \
 								"portal2\gameui\portal2\vaddons.cpp" \
@@ -785,7 +785,7 @@ $Project "Client (Portal 2)"
 		}
 	}
 
-	$Folder "Protobuf Files"	[ ( $WIN32 || $OSXALL || $LINUX) && !$NO_STEAM]
+	$Folder "Protobuf Files"	[ ( $WINDOWS || $OSXALL || $LINUX) && !$NO_STEAM]
 	{
 		$DynamicFile "$GENERATED_PROTO_DIR\steammessages.pb.cc"
 		{
@@ -803,13 +803,13 @@ $Project "Client (Portal 2)"
 	{
 		$Lib	"$LIBPUBLIC\meshutils"
 		$Lib	"$LIBPUBLIC\game_controls"			[ $IFDEF_GAMEUI_UISYSTEM2_ENABLED]
-		$Lib 	"$LIBCOMMON\jpeglib"				[ $WIN32 ||  $POSIX  ]
-		$Lib 	"$LIBPUBLIC\vpklib"					[ $WIN32 ||  $POSIX  ]
+		$Lib 	"$LIBCOMMON\jpeglib"				[ $WINDOWS ||  $POSIX  ]
+		$Lib 	"$LIBPUBLIC\vpklib"					[ $WINDOWS ||  $POSIX  ]
 		$Lib	"$LIBCOMMON\blobulator"
 		$Lib	"$LIBCOMMON\fileextd"				[ $WIN32 && !$NO_CEG ]
 
 		// The PuzzleMaker is loaded as a DLL during development (on WIN32), but for public builds it is linked as a static LIB:
 		// $Lib	"$LIBCOMMON\puzzlemaker_dll"		[  $WIN32 ]
-		$Lib	"$LIBCOMMON\puzzlemaker_lib"		[ $WIN32 || $OSXALL || $LINUX ]
+		$Lib	"$LIBCOMMON\puzzlemaker_lib"		[ $WINDOWS || $OSXALL || $LINUX ]
 	}
 }

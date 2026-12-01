@@ -18,7 +18,7 @@ $Configuration
 	}
 	$Linker [!$PS3]
 	{
-		$AdditionalDependencies			"$BASE Winmm.lib" [$WIN32]
+		$AdditionalDependencies			"$BASE Winmm.lib" [$WINDOWS]
 		$SystemLibraries                "iconv" [$OSXALL]
 		$SystemFrameworks 				"Carbon;ForceFeedback;IOKit"
 		$GCC_ExtraLinkerFlags           "-L$SRCDIR/thirdparty/sdl/build/.libs" [$LINUXALL]
@@ -54,13 +54,14 @@ $Project "inputsystem"
 		$File	"$SRCDIR\public\inputsystem\iinputsystem.h"
 		$File	"$SRCDIR\public\inputsystem\iinputstacksystem.h"
 		$File	"$SRCDIR\public\inputsystem\inputenums.h"
-		$File	"$SRCDIR\dx9sdk\include\XInput.h"
+		$File	"$SRCDIR\thirdparty\dxsdk\include\XInput.h"
 	}
 
 	$Folder	"Link Libraries"
 	{
 		$Lib	"tier2"
-		$Implib	"steam_api"						[($WIN32||$WIN64||$POSIX||$PS3)&&!$NO_STEAM]
+		$Implib	"steam_api"						[($WIN32||$POSIX||$PS3)&&!$NO_STEAM]
+		$Implib	"steam_api64"					[$WIN64&&!$NO_STEAM]
 	}
 
 

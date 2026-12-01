@@ -20,8 +20,8 @@ $Configuration	"Debug"
 {
 	$General
 	{
-		$OutputDirectory			".\Debug_$GAMENAME_DS"			[$WIN32||$POSIX]
-		$IntermediateDirectory		".\Debug_$GAMENAME_DS"			[$WIN32||$POSIX]
+		$OutputDirectory			".\Debug_$GAMENAME_DS$PLATSUBDIR"			[$WINDOWS||$POSIX]
+		$IntermediateDirectory		".\Debug_$GAMENAME_DS$PLATSUBDIR"			[$WINDOWS||$POSIX]
 
 		$OutputDirectory			".\Debug_$GAMENAME_DS_360"		[$X360]
 		$IntermediateDirectory		".\Debug_$GAMENAME_DS_360"		[$X360]
@@ -32,8 +32,8 @@ $Configuration	"Release"
 {
 	$General
 	{
-		$OutputDirectory			".\Release_$GAMENAME_DS"		[$WIN32||$POSIX]
-		$IntermediateDirectory		".\Release_$GAMENAME_DS"		[$WIN32||$POSIX]
+		$OutputDirectory			".\Release_$GAMENAME_DS$PLATSUBDIR"		[$WINDOWS||$POSIX]
+		$IntermediateDirectory		".\Release_$GAMENAME_DS$PLATSUBDIR"		[$WINDOWS||$POSIX]
 
 		$OutputDirectory			".\Release_$GAMENAME_DS_360"	[$X360]
 		$IntermediateDirectory		".\Release_$GAMENAME_DS_360"	[$X360]

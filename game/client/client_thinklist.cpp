@@ -123,7 +123,7 @@ void CClientThinkList::SetNextClientThink( ClientEntityHandle_t hEnt, float flNe
 	// Add it to the list if it's not already in there.
 	if ( hThink == INVALID_THINK_HANDLE )
 	{
-		hThink = (ClientThinkHandle_t)m_ThinkEntries.AddToTail();
+		hThink = (ClientThinkHandle_t)(uintp)m_ThinkEntries.AddToTail();
 		pThink->SetThinkHandle( hThink );
 
 		ThinkEntry_t *pEntry = GetThinkEntry( hThink );

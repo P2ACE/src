@@ -921,7 +921,7 @@ for( $i = 0; $i < $numCombos; $i++ )
 		}
 		else
 		{
-			$vsa = "..\\..\\dx9sdk\\utilities\\vsa";
+			$vsa = "..\\..\\thirdparty\\dxsdk\\utilities\\vsa";
 		}
 		$vsadebug = "$vsa /nologo /Foshader$i.o $outfilename";
 		$vsanodebug = "$vsa /nologo /Foshader$i.o $outfilename";

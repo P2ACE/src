@@ -1669,7 +1669,9 @@ void TracePortalPlayerAABB( CPortal_Player *pPortalPlayer, CPortal_Base2D *pPort
 			{
 				TranslateStackInfo( g_TraceRealigned[i].pStack, g_TraceRealigned[i].iCount, g_TraceRealigned[i].szStackTranslated, sizeof( g_TraceRealigned[i].szStackTranslated ), "\n" );
 			}
+#if !defined( _WIN64 )
 			_asm nop;
+#endif
 		}
 		else
 		{

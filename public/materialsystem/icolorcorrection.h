@@ -15,7 +15,7 @@
 #include "tier0/basetypes.h"
 #include "bitmap/imageformat.h"
 
-typedef unsigned int ColorCorrectionHandle_t;
+typedef uintp ColorCorrectionHandle_t;
 struct ShaderColorCorrectionInfo_t;
 
 abstract_class IColorCorrectionSystem

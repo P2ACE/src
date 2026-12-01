@@ -5,7 +5,8 @@
 //-----------------------------------------------------------------------------
 
 $macro SRCDIR		"..\..\..\.."
-$Macro OUTLIBDIR	"$SRCDIR\lib\common$PLATSUBDIR"
+$Macro OUTLIBDIR	"$SRCDIR\lib\common" [$WINDOWS]
+$Macro OUTLIBDIR	"$SRCDIR\lib\common$PLATSUBDIR" [!$WINDOWS]
 
 $include "$SRCDIR\vpc_scripts\source_lib_base.vpc"
 

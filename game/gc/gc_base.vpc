@@ -11,7 +11,7 @@ $MacroRequired "GAMENAME"
 $MacroRequired "OUTBINDIR"	"$SRCDIR\..\game\$GAMENAME\bin\gc"
 $MacroRequired	GENERATED_PROTO_DIR
 
-$Include "$SRCDIR\vpc_scripts\source_dll_win32_base.vpc"	[$WIN32||$LINUX]
+$Include "$SRCDIR\vpc_scripts\source_dll_win32_base.vpc"	[$WINDOWS||$LINUX]
 $Include "$SRCDIR\gcsdk\gcsdk_gc_include.vpc"
 $Include "$SRCDIR\game\shared\base_gcmessages_include.vpc"
 
@@ -19,8 +19,8 @@ $Configuration	"Debug"
 {
 	$General
 	{
-		$OutputDirectory			".\Debug_$GAMENAME"			[$WIN32]
-		$IntermediateDirectory		".\Debug_$GAMENAME"			[$WIN32]
+		$OutputDirectory			".\Debug_$GAMENAME$PLATSUBDIR"			[$WINDOWS]
+		$IntermediateDirectory		".\Debug_$GAMENAME$PLATSUBDIR"			[$WINDOWS]
 	}
 }
 
@@ -28,8 +28,8 @@ $Configuration	"Release"
 {
 	$General
 	{
-		$OutputDirectory			".\Release_$GAMENAME"		[$WIN32]
-		$IntermediateDirectory		".\Release_$GAMENAME"		[$WIN32]
+		$OutputDirectory			".\Release_$GAMENAME$PLATSUBDIR"		[$WINDOWS]
+		$IntermediateDirectory		".\Release_$GAMENAME$PLATSUBDIR"		[$WINDOWS]
 	}
 
 	$Compiler
@@ -54,7 +54,7 @@ $Configuration
 		$IgnoreImportLibrary			"TRUE"
 	}
 	
-	$PostBuildEvent [$WIN32]
+	$PostBuildEvent [$WINDOWS]
 	{
 		$CommandLine		"if not exist $OUTBINDIR mkdir $OUTBINDIR" "\n" \
 							"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $OUTBINDIR\$(TargetFileName) $SRCDIR" "\n" \
@@ -65,10 +65,10 @@ $Configuration
 							"copy $QUOTE$(TargetDir)$QUOTE$(TargetName).pdb $OUTBINDIR\$(TargetName).pdb" "\n" \
 							"if ERRORLEVEL 1 goto BuildEventFailed" "\n" \
 							"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $OUTBINDIR\tier0.dll $SRCDIR" "\n" \
-							"copy $GAMEBINDIR\tier0.dll $OUTBINDIR\tier0.dll" "\n" \
+							"copy $GAMEBINDIR$PLATSUBDIR\tier0.dll $OUTBINDIR\tier0.dll" "\n" \
 							"if ERRORLEVEL 1 goto BuildEventFailed" "\n" \
 							"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $OUTBINDIR\vstdlib.dll $SRCDIR" "\n" \
-							"copy $GAMEBINDIR\vstdlib.dll $OUTBINDIR\vstdlib.dll" "\n" \
+							"copy $GAMEBINDIR$PLATSUBDIR\vstdlib.dll $OUTBINDIR\vstdlib.dll" "\n" \
 							"if ERRORLEVEL 1 goto BuildEventFailed" "\n" \
 							"goto BuildEventOK" "\n" \
 							":BuildEventFailed" "\n" \
@@ -153,7 +153,7 @@ $Project
 		$File	"$SRCDIR\common\language.h"
 	}
 
-	$Folder	"Link Libraries" [$WIN32]
+	$Folder	"Link Libraries" [$WINDOWS]
 	{
 		$Lib	mathlib
 		$Lib	tier2

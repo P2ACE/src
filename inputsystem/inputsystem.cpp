@@ -608,10 +608,10 @@ void CInputSystem::CopyInputState( InputState_t *pDest, const InputState_t &src,
 	if ( src.m_bDirty )
 	{
 		pDest->m_ButtonState = src.m_ButtonState;
-		memcpy( &pDest->m_ButtonPressedTick, &src.m_ButtonPressedTick, sizeof( BUTTON_CODE_LAST * sizeof(int) ) );
-		memcpy( &pDest->m_ButtonReleasedTick, &src.m_ButtonReleasedTick, sizeof( BUTTON_CODE_LAST * sizeof(int) ) );
-		memcpy( &pDest->m_pAnalogDelta, &src.m_pAnalogDelta, sizeof( ANALOG_CODE_LAST * sizeof(int) ) );
-		memcpy( &pDest->m_pAnalogValue, &src.m_pAnalogValue, sizeof( ANALOG_CODE_LAST * sizeof(int) ) );
+		memcpy( &pDest->m_ButtonPressedTick, &src.m_ButtonPressedTick, sizeof( pDest->m_ButtonPressedTick ) );
+		memcpy( &pDest->m_ButtonReleasedTick, &src.m_ButtonReleasedTick, sizeof( pDest->m_ButtonReleasedTick ) );
+		memcpy( &pDest->m_pAnalogDelta, &src.m_pAnalogDelta, sizeof( pDest->m_pAnalogDelta ) );
+		memcpy( &pDest->m_pAnalogValue, &src.m_pAnalogValue, sizeof( pDest->m_pAnalogValue ) );
 		if ( bCopyEvents )
 		{
 			if ( src.m_Events.Count() > 0 )
@@ -1716,17 +1716,18 @@ LRESULT CInputSystem::WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 		{
 			if ( m_bRawInputSupported )
 			{
-				UINT dwSize = 40;
-				static BYTE lpb[40];
+				UINT dwSize = sizeof( RAWINPUT );
+				static BYTE lpb[ sizeof( RAWINPUT ) ];
 
-				pfnGetRawInputData((HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof(RAWINPUTHEADER));
-
-				RAWINPUT* raw = (RAWINPUT*)lpb;
-				if (raw->header.dwType == RIM_TYPEMOUSE) 
+				if ( pfnGetRawInputData( (HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof( RAWINPUTHEADER ) ) != (UINT)-1 )
 				{
-					m_mouseRawAccumX += raw->data.mouse.lLastX;
-					m_mouseRawAccumY += raw->data.mouse.lLastY;
-				} 
+					RAWINPUT* raw = (RAWINPUT*)lpb;
+					if ( raw->header.dwType == RIM_TYPEMOUSE )
+					{
+						m_mouseRawAccumX += raw->data.mouse.lLastX;
+						m_mouseRawAccumY += raw->data.mouse.lLastY;
+					}
+				}
 			}
 		}
 		break;

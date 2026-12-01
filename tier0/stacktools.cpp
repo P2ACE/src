@@ -155,7 +155,7 @@ int GetCallStack_Fast( void **pReturnAddressesOut, int iArrayCount, int iSkipCou
 {
 	//Only tested in windows. This function won't work with frame pointer omission enabled. "vpc /nofpo" all projects
 #if (defined( TIER0_FPO_DISABLED ) || defined( _DEBUG )) &&\
-	(defined( WIN32 ) && !defined( _X360 ))
+	(defined( WIN32 ) && !defined( _WIN64 ) && !defined( _X360 ))
 	void *pStackCrawlEBP;
 	__asm
 	{
@@ -835,9 +835,16 @@ int CrawlStack_StackWalk64( CONTEXT *pExceptionContext, void **pReturnAddressesO
 	memcpy( &currentContext, pExceptionContext, sizeof( CONTEXT ) );
 
 	STACKFRAME64 sfFrame = { 0 }; //memset(&sfFrame, 0x0, sizeof(sfFrame));
+#if defined( _M_X64 )
+	sfFrame.AddrPC.Mode = sfFrame.AddrFrame.Mode = sfFrame.AddrStack.Mode = AddrModeFlat;
+	sfFrame.AddrPC.Offset = currentContext.Rip;
+	sfFrame.AddrFrame.Offset = currentContext.Rbp;
+	sfFrame.AddrStack.Offset = currentContext.Rsp;
+#else
 	sfFrame.AddrPC.Mode = sfFrame.AddrFrame.Mode = AddrModeFlat;
 	sfFrame.AddrPC.Offset = currentContext.Eip;	
 	sfFrame.AddrFrame.Offset = currentContext.Ebp;
+#endif
 
 	HANDLE hThread = GetCurrentThread();
 
@@ -1442,7 +1449,7 @@ CStackTop_CopyParentStack::CStackTop_CopyParentStack( void * const *pParentStack
 #if defined( ENABLE_RUNTIME_STACK_TRANSLATION )
 	//miniature version of GetCallStack_Fast()
 #if (defined( TIER0_FPO_DISABLED ) || defined( _DEBUG )) &&\
-	(defined( WIN32 ) && !defined( _X360 ))
+	(defined( WIN32 ) && !defined( _WIN64 ) && !defined( _X360 ))
 	void *pStackCrawlEBP;
 	__asm
 	{
@@ -1500,7 +1507,7 @@ CStackTop_ReferenceParentStack::CStackTop_ReferenceParentStack( void * const *pP
 #if defined( ENABLE_RUNTIME_STACK_TRANSLATION )
 	//miniature version of GetCallStack_Fast()
 #if (defined( TIER0_FPO_DISABLED ) || defined( _DEBUG )) &&\
-	(defined( WIN32 ) && !defined( _X360 ))
+	(defined( WIN32 ) && !defined( _WIN64 ) && !defined( _X360 ))
 	void *pStackCrawlEBP;
 	__asm
 	{

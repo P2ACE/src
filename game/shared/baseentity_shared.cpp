@@ -858,7 +858,7 @@ BASEPTR	CBaseEntity::ThinkSet( BASEPTR func, float thinkTime, const char *szCont
 {
 #if !defined( CLIENT_DLL )
 #if defined( _DEBUG )
-#if defined( GNUC ) || defined( COMPILER_PS3 )
+#if defined( GNUC ) || defined( COMPILER_PS3 ) || defined( PLATFORM_64BITS )
 	COMPILE_TIME_ASSERT( sizeof(func) == 8 );
 #else
 	COMPILE_TIME_ASSERT( sizeof(func) == 4 );

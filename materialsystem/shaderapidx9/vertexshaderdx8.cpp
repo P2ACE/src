@@ -2457,7 +2457,7 @@ retry_compile:
 		{
 			// enable to dump the disassembly for shader validation
 			char exampleCommandLine[2048];
-			Q_strncpy( exampleCommandLine, "// Run from stdshaders\n// ..\\..\\dx9sdk\\utilities\\fxc.exe ", sizeof( exampleCommandLine ) );
+			Q_strncpy( exampleCommandLine, "// Run from stdshaders\n// ..\\..\\thirdparty\\dxsdk\\utilities\\fxc.exe ", sizeof( exampleCommandLine ) );
 			int i;
 			for( i = 0; macros[i].Name; i++ )
 			{

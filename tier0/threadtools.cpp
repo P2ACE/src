@@ -1967,6 +1967,51 @@ int64 ThreadInterlockedExchange64( int64 volatile *pDest, int64 value )
 	return Old;
 }
 
+int64 ThreadInterlockedIncrement64( int64 volatile *pDest )
+{
+	Assert( (size_t)pDest % 8 == 0 );
+#if defined( _WIN64 )
+	return InterlockedIncrement64( pDest );
+#else
+	int64 Old;
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old + 1, Old ) != Old );
+	return Old + 1;
+#endif
+}
+
+int64 ThreadInterlockedDecrement64( int64 volatile *pDest )
+{
+	Assert( (size_t)pDest % 8 == 0 );
+#if defined( _WIN64 )
+	return InterlockedDecrement64( pDest );
+#else
+	int64 Old;
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old - 1, Old ) != Old );
+	return Old - 1;
+#endif
+}
+
+int64 ThreadInterlockedExchangeAdd64( int64 volatile *pDest, int64 value )
+{
+	Assert( (size_t)pDest % 8 == 0 );
+#if defined( _WIN64 )
+	return InterlockedExchangeAdd64( pDest, value );
+#else
+	int64 Old;
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old + value, Old ) != Old );
+	return Old;
+#endif
+}
+
 
 //-----------------------------------------------------------------------------
 

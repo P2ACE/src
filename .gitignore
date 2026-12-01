@@ -48,6 +48,7 @@ Release_*/
 obj_*/
 Build/
 x64/
+!thirdparty/dxsdk/lib/x64/
 Win32/
 [Dd]ebug[Ww]in32/
 [Rr]elease[Ww]in32/
@@ -138,6 +139,9 @@ lib/*
 lib/public/*
 !lib/public/steam_api.lib
 !lib/public/npsclient.lib
+!lib/public/win64/
+lib/public/win64/*
+!lib/public/win64/steam_api64.lib
 
 !lib/common/
 lib/common/*

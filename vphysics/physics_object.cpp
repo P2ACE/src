@@ -2220,7 +2220,7 @@ void CPredictedPhysicsObject::DoneReferencingPreviousCommands( int iCommandNum )
 				m_iBackupIndex -= i;
 				if ( m_pReferencedBackup )
 				{
-					int iOffset = ((const uint8 *)(m_pReferencedBackup - i)) - ((const uint8 *)m_PredictionBackups.Base());
+					ptrdiff_t iOffset = ((const uint8 *)(m_pReferencedBackup - i)) - ((const uint8 *)m_PredictionBackups.Base());
 					m_PredictionBackups.RemoveMultipleFromHead( i );
 					m_pReferencedBackup = ( iOffset >= 0 ) ? (const vphysics_save_cphysicsobject_t *)(((const uint8 *)m_PredictionBackups.Base()) + iOffset) : NULL;
 				}

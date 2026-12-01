@@ -15,7 +15,7 @@ $Configuration
 		$PreprocessorDefinitions		"$BASE;TIER1_STATIC_LIB"
 	}
 
-	$Librarian [$WIN32]
+	$Librarian [$WINDOWS]
 	{
 		$AdditionalDependencies			"$BASE Rpcrt4.lib"
 	}

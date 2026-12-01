@@ -157,7 +157,7 @@ void bf_write::StartWriting( void *pData, int nBytes, int iStartBit, int nBits )
 	// Make sure it's dword aligned and padded.
 	DEBUG_LINK_CHECK;
 	Assert( (nBytes % 4) == 0 );
-	Assert(((unsigned long)pData & 3) == 0);
+	Assert(((uintp)pData & 3) == 0);
 
 	// The writing code will overrun the end of the buffer if it isn't dword aligned, so truncate to force alignment
 	nBytes &= ~3;
@@ -303,7 +303,7 @@ bool bf_write::WriteBits(const void *pInData, int nBits)
 	}
 
 	// Align input to dword boundary
-	while (((unsigned long)pIn & 3) != 0 && nBitsLeft >= 8)
+	while (((uintp)pIn & 3) != 0 && nBitsLeft >= 8)
 	{
 		WriteUBitLong( *pIn, 8, false );
 		++pIn;
@@ -728,7 +728,7 @@ old_bf_read::old_bf_read( const char *pDebugName, const void *pData, int nBytes,
 void old_bf_read::StartReading( const void *pData, int nBytes, int iStartBit, int nBits )
 {
 	// Make sure we're dword aligned.
-	Assert(((unsigned long)pData & 3) == 0);
+	Assert(((uintp)pData & 3) == 0);
 
 	m_pData = (unsigned char*)pData;
 	m_nDataBytes = nBytes;
@@ -795,7 +795,7 @@ void old_bf_read::ReadBits(void *pOutData, int nBits)
 
 	
 	// align output to dword boundary
-	while( ((unsigned long)pOut & 3) != 0 && nBitsLeft >= 8 )
+	while( ((uintp)pOut & 3) != 0 && nBitsLeft >= 8 )
 	{
 		*pOut = (unsigned char)ReadUBitLong(8);
 		++pOut;

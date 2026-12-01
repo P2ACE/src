@@ -24,7 +24,7 @@
 #include "../win32/d3d9.h"
 #include "../win32/XGraphics.h"
 #else
-#include "../dx9sdk/include/d3d9.h"
+#include "../thirdparty/dxsdk/include/d3d9.h"
 #endif
 #endif
 

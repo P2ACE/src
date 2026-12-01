@@ -21,7 +21,7 @@ $Configuration
 		// Win32 - need to point to Quicktime 7 for Win SDK directory so that dependant includes will work
 		$AdditionalIncludeDirectories	"$BASE,..\common\quicktime_win32\"		[$QUICKTIME_WIN32]
 		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\thirdparty\libbinkdec\interface"
-		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\dx9sdk\include"			[$WIN32||$WIN64]
+		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\thirdparty\dxsdk\include"			[$WIN32||$WIN64]
 		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\thirdparty\sdl\include;$SRCDIR\thirdparty\sdl_mixer"	[$LINUXALL]
 	}
 	$Linker
@@ -30,7 +30,8 @@ $Configuration
 		$AdditionalDependencies				"$BASE vfw32.lib winmm.lib" [$WIN32||$WIN64]
 		$SystemFrameworks                    "Quicktime;Carbon"
 		$SystemLibraries                    "iconv" [$OSXALL]
-		$AdditionalLibraryDirectories		"$BASE;$SRCDIR\dx9sdk\lib"	[$WIN32]
+		$AdditionalLibraryDirectories		"$BASE;$SRCDIR\thirdparty\dxsdk\lib"	[$WIN32]
+		$AdditionalLibraryDirectories		"$BASE;$SRCDIR\thirdparty\dxsdk\lib\x64"	[$WIN64]
 		$GCC_ExtraLinkerFlags				"-z muldefs -L$SRCDIR/thirdparty/sdl/build/.libs" [$LINUXALL]
 		$SystemLibraries					"SDL2" [$LINUXALL]
 	}
@@ -40,7 +41,7 @@ $Project "valve_avi"
 {
 	$Folder	"Source Files"
 	{
-		$File	"avi.cpp" [$WIN32]
+		$File	"avi.cpp" [$WINDOWS]
 		$File	"avi_osx.cpp" [$OSXALL]
 		$File	"bink.cpp" 
 		$file   "quicktime.cpp" [$QUICKTIME_VIDEO||$QUICKTIME_WIN32]
@@ -67,8 +68,8 @@ $Project "valve_avi"
 		$Lib	tier3
 		$Implib	"$LIBPUBLIC\binkdec" [$WIN32||$WIN64||$POSIX]
 		$File   "$SRCDIR\lib\common\quicktime\QTMLClient.lib"		[$QUICKTIME_WIN32]
-		$File	"$SRCDIR\DX9SDK\lib\dsound.lib"				[$QUICKTIME_WIN32]
-		$File	"$SRCDIR\DX9SDK\lib\dxguid.lib"				[$QUICKTIME_WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\dsound.lib"				[$QUICKTIME_WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\dxguid.lib"				[$QUICKTIME_WIN32]
 		$File	"$SRCDIR\lib\common\libSDL2_mixer.a"				[$LINUXALL]
 	}
 

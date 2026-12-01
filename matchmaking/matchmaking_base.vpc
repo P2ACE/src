@@ -21,8 +21,8 @@ $Configuration	"Debug"
 {
 	$General
 	{
-		$OutputDirectory			".\Debug_matchmakingbase"			[$WIN32||$POSIX]
-		$IntermediateDirectory		".\Debug_matchmakingbase"			[$WIN32||$POSIX]
+		$OutputDirectory			".\Debug_matchmakingbase$PLATSUBDIR"			[$WINDOWS||$POSIX]
+		$IntermediateDirectory		".\Debug_matchmakingbase$PLATSUBDIR"			[$WINDOWS||$POSIX]
 
 		$OutputDirectory			".\Debug_matchmakingbase_360"		[$X360]
 		$IntermediateDirectory		".\Debug_matchmakingbase_360"		[$X360]
@@ -36,8 +36,8 @@ $Configuration	"Release"
 {
 	$General
 	{
-		$OutputDirectory			".\Release_matchmakingbase"		[$WIN32||$POSIX]
-		$IntermediateDirectory		".\Release_matchmakingbase"		[$WIN32||$POSIX]
+		$OutputDirectory			".\Release_matchmakingbase$PLATSUBDIR"		[$WINDOWS||$POSIX]
+		$IntermediateDirectory		".\Release_matchmakingbase$PLATSUBDIR"		[$WINDOWS||$POSIX]
 
 		$OutputDirectory			".\Release_matchmakingbase_360"	[$X360]
 		$IntermediateDirectory		".\Release_matchmakingbase_360"	[$X360]

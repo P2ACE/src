@@ -93,11 +93,19 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 #ifdef _DEBUG
 	int len = 
 #endif
+#ifdef _WIN64
+	_snprintf( szBuffer, sizeof( szBuffer ) - 1, "PATH=%s\\bin\\win64\\;%s", pRootDir, pPath );
+#else
 	_snprintf( szBuffer, sizeof( szBuffer ) - 1, "PATH=%s\\bin\\;%s", pRootDir, pPath );
+#endif
 	assert( len < 4096 );
 	_putenv( szBuffer );
 
+#ifdef _WIN64
+	HINSTANCE launcher = LoadLibrary( "bin\\win64\\dedicated" DLL_EXT_STRING ); // STEAM OK ... filesystem not mounted yet
+#else
 	HINSTANCE launcher = LoadLibrary( "bin\\dedicated" DLL_EXT_STRING ); // STEAM OK ... filesystem not mounted yet
+#endif
 	if (!launcher)
 	{
 		char *pszError;

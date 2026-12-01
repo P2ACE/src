@@ -12,7 +12,7 @@ $Configuration
 	
 	$Linker
 	{
-		$AdditionalDependencies			"$BASE d3d9.lib"								[$WIN32 && !$VS2005]
+		$AdditionalDependencies			"$BASE d3d9.lib"								[$WINDOWS && !$VS2005]
 		$AdditionalDependencies			"$BASE xgraphics.lib xmaencoder.lib"			[$WIN32 && !$VS2005 && $XDKINSTALLED]
 		$AdditionalLibraryDirectories	"$BASE;$(XEDK)\lib\win32\vs2005"				[$WIN32 && $VS2005 && $XDKINSTALLED]
 		$AdditionalLibraryDirectories	"$BASE;$(XEDK)\lib\win32\vs2010"				[$WIN32 && $VS2010 && $XDKINSTALLED]
@@ -22,7 +22,7 @@ $Configuration
 
 $Configuration
 {
-	$Linker [$WIN32]
+	$Linker [$WINDOWS]
 	{
 		$AdditionalDependencies		"$BASE wsock32.lib ws2_32.lib wininet.lib"
 	}
@@ -58,6 +58,7 @@ $Project
 		$Lib	tier2
 		$Lib	tier3
 		$ImpLib steam_api [ ( $WIN32 || $POSIX || $PS3 ) && !$NO_STEAM ]
+		$ImpLib steam_api64 [ $WIN64 && !$NO_STEAM ]
 		$Lib	gcsdk  [!$X360 && !$PS3]
 	}
 }

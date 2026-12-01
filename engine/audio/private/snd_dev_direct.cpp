@@ -8,11 +8,6 @@
 #include <dsound.h>
 #pragma warning(disable : 4201)		// nameless struct/union
 #include <ks.h>
-#if _MSC_VER >= 1600
-#undef KSDATAFORMAT_SUBTYPE_WAVEFORMATEX
-#undef KSDATAFORMAT_SUBTYPE_PCM
-#undef KSDATAFORMAT_SUBTYPE_IEEE_FLOAT
-#endif
 #include <ksmedia.h>
 #include "iprediction.h"
 #include "eax.h"

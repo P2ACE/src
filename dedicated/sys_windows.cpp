@@ -56,8 +56,8 @@ public:
 	void		WriteStatusText( char *szText );
 	void		UpdateStatus( int force );
 
-	long		LoadLibrary( char *lib );
-	void		FreeLibrary( long library );
+	intp		LoadLibrary( char *lib );
+	void		FreeLibrary( intp library );
 
 	bool		CreateConsoleWindow( void );
 	void		DestroyConsoleWindow( void );
@@ -92,21 +92,21 @@ void CSys::Sleep( int msec )
 // Input  : *lib - 
 // Output : long
 //-----------------------------------------------------------------------------
-long CSys::LoadLibrary( char *lib )
+intp CSys::LoadLibrary( char *lib )
 {
 	void *hDll = ::LoadLibrary( lib );
 
 	if ( hDll )
 		StackToolsNotify_LoadedLibrary( lib );
 
-	return (long)hDll;
+	return (intp)hDll;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : library - 
 //-----------------------------------------------------------------------------
-void CSys::FreeLibrary( long library )
+void CSys::FreeLibrary( intp library )
 {
 	if ( !library )
 		return;

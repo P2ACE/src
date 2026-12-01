@@ -1010,7 +1010,7 @@ char *V_strncat(char *pDest, const char *pSrc, size_t maxLenInBytes, int max_cha
 		charstocopy = maxLenInBytes - len - 1;
 	}
 
-	if ( !charstocopy )
+	if ( (ptrdiff_t)charstocopy <= 0 )
 	{
 		return pDest;
 	}

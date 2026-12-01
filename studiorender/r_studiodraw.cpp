@@ -732,7 +732,7 @@ static void ComputeSkinMatrixToMemory( mstudioboneweight_t &boneweights, matrix3
 void ComputeSkinMatrixToMemorySSE( mstudioboneweight_t &boneweights, matrix3x4_t *pPoseToWorld, matrix3x4_t &result )
 {
 	// NOTE: pPoseToWorld, being cache aligned, doesn't need explicit initialization
-#if defined( _WIN32 ) && !defined( _X360 )
+#if defined( _WIN32 ) && !defined( _WIN64 ) && !defined( _X360 )
 	switch( boneweights.numbones )
 	{
 	default:
@@ -945,7 +945,7 @@ void ComputeSkinMatrixToMemorySSE( mstudioboneweight_t &boneweights, matrix3x4_t
 matrix3x4_t *ComputeSkinMatrixSSE( mstudioboneweight_t &boneweights, matrix3x4_t *pPoseToWorld, matrix3x4_t &scratchMatrix )
 {
 	// NOTE: pPoseToWorld, being cache aligned, doesn't need explicit initialization
-#if defined( _WIN32 ) && !defined( _X360 )
+#if defined( _WIN32 ) && !defined( _WIN64 ) && !defined( _X360 )
 	switch( boneweights.numbones )
 	{
 	default:
@@ -1380,7 +1380,7 @@ public:
 
 #if defined( _WIN32 ) && !defined( _X360 )
 		// Precaches the data
-		_mm_prefetch( (char*)((int)pGroupToMesh & (~0x1F)), _MM_HINT_NTA );
+		_mm_prefetch( (char*)((intp)pGroupToMesh & (~(intp)0x1F)), _MM_HINT_NTA );
 #endif
 		for ( int i = 0; i < PREFETCH_VERT_COUNT; ++i )
 		{
@@ -1401,7 +1401,7 @@ public:
 		{
 #if defined( _WIN32 ) && !defined( _X360 )
 			char *pMem = (char*)&pGroupToMesh[j + PREFETCH_VERT_COUNT + 1];
-			_mm_prefetch( (char*)((int)pMem & (~0x1F)), _MM_HINT_NTA );
+			_mm_prefetch( (char*)((intp)pMem & (~(intp)0x1F)), _MM_HINT_NTA );
 #endif
 			idx = j & (PREFETCH_VERT_COUNT-1);
 			n = ntemp[idx];

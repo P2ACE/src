@@ -19,7 +19,7 @@ $Configuration
 
 	$Linker
 	{
-		$AdditionalDependencies				"$BASE wsock32.lib odbc32.lib odbccp32.lib winmm.lib" [$WIN32]
+		$AdditionalDependencies				"$BASE wsock32.lib odbc32.lib odbccp32.lib winmm.lib" [$WINDOWS]
 		$SystemFrameworks					"AppKit"
 		$SystemLibraries                     "iconv" [$OSXALL]
 	}
@@ -38,7 +38,7 @@ $Project "Dedicated"
 		$File	"sys_common.cpp"
 		$File	"sys_ded.cpp"
 		$File   "sys_subproc.cpp"
-		$File	"sys_windows.cpp" [$WIN32]
+		$File	"sys_windows.cpp" [$WINDOWS]
 		{
 			$Configuration
 			{
@@ -128,11 +128,12 @@ $Project "Dedicated"
 	{
 		$Lib	appframework
 		$Lib	dmxloader
-		$Implib steam_api
+		$Implib steam_api [!$WIN64]
+		$Implib steam_api64 [$WIN64]
 		$Lib	mathlib
 		$Lib 	tier2
 		$Lib	tier3
 		$Lib 	vpklib
-		$Lib	vgui_controls [$WIN32||$OSXALL]
+		$Lib	vgui_controls [$WINDOWS||$OSXALL]
 	}
 }

@@ -24,7 +24,7 @@ $Configuration
 
 	$Linker
 	{
-		$AdditionalDependencies			"$BASE odbc32.lib odbccp32.lib" [$WIN32]
+		$AdditionalDependencies			"$BASE odbc32.lib odbccp32.lib" [$WINDOWS]
 		$SystemLibraries                "iconv" [$OSXALL]
 	}
 }

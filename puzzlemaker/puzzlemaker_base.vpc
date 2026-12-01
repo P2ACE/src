@@ -11,9 +11,9 @@ $Configuration
 		$AdditionalIncludeDirectories		"$BASE;.\;$SRCDIR\thirdparty\jpeglib;$SRCDIR\game\shared"
 		$PreprocessorDefinitions			"$BASE;PORTAL2_PUZZLEMAKER"
 		$DisableSpecificWarnings			"$BASE;4100;4127;4512"
-		$Create/UsePrecompiledHeader		"Use Precompiled Header (/Yu)" [$WIN32]
-		$Create/UsePCHThroughFile			"puzzlemaker_pch.h" [$WIN32]
-		$PrecompiledHeaderFile				"$(IntDir)/puzzlemaker.pch" [$WIN32]
+		$Create/UsePrecompiledHeader		"Use Precompiled Header (/Yu)" [$WINDOWS]
+		$Create/UsePCHThroughFile			"puzzlemaker_pch.h" [$WINDOWS]
+		$PrecompiledHeaderFile				"$(IntDir)/puzzlemaker.pch" [$WINDOWS]
 	}
 }
 
@@ -27,7 +27,7 @@ $Project
 			{
 				$Compiler
 				{
-					$Create/UsePrecompiledHeader		"Create Precompiled Header (/Yc)" [$WIN32]
+					$Create/UsePrecompiledHeader		"Create Precompiled Header (/Yc)" [$WINDOWS]
 				}
 			}
 		}

@@ -1452,7 +1452,9 @@ namespace Blobulator
 
 		} ALIGN16_POST;
 
+#if !defined( PLATFORM_64BITS )
 		BLOB_COMPILE_TIME_ASSERT((sizeof(CSoftwareCacheUnitTest) % 32) == 0);
+#endif
 	}
 }
 

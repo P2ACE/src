@@ -1305,8 +1305,9 @@ int KeyValues::GetInt( const char *keyName, int defaultValue )
 			// can't convert, since it would lose data
 			Assert(0);
 			return 0;
-		case TYPE_INT:
 		case TYPE_PTR:
+			return (uint64)(uintp)dat->m_pValue;
+		case TYPE_INT:
 		default:
 			return dat->m_iValue;
 		};
@@ -2552,7 +2553,14 @@ bool KeyValues::WriteAsBinary( CUtlBuffer &buffer ) const
 			}
 		case TYPE_PTR:
 			{
+#if defined( PLATFORM_64BITS )
+				if ( dat->m_pValue != 0 && ( ( (int)(intp)dat->m_pValue ) == 0 ) )
+					buffer.PutUnsignedInt( 31337 );
+				else
+					buffer.PutUnsignedInt( (unsigned int)(uintp)dat->m_pValue );
+#else
 				buffer.PutUnsignedInt( (int)dat->m_pValue );
+#endif
 				break;
 			}
 
@@ -2657,7 +2665,7 @@ bool KeyValues::ReadAsBinary( CUtlBuffer &buffer )
 			}
 		case TYPE_PTR:
 			{
-				dat->m_pValue = (void*)buffer.GetUnsignedInt();
+				dat->m_pValue = (void*)(uintp)buffer.GetUnsignedInt();
 				break;
 			}
 
@@ -2780,7 +2788,7 @@ bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *p
 
 		case TYPE_PTR:
 			{
-				dat->m_pValue = (void*)buffer.GetUnsignedInt();
+				dat->m_pValue = (void*)(uintp)buffer.GetUnsignedInt();
 				break;
 			}
 

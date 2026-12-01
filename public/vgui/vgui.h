@@ -49,7 +49,11 @@ namespace vgui
 {
 // handle to an internal vgui panel
 // this is the only handle to a panel that is valid across dll boundaries
+#if defined( _WIN64 )
+typedef unsigned __int64 VPANEL;
+#else
 typedef unsigned int VPANEL;
+#endif
 
 // handles to vgui objects
 // NULL values signify an invalid value

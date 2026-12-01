@@ -26,23 +26,24 @@ $Configuration
 	{
 		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\ps3sdk\mp3declib;$PS3CELPDIR;$SRCDIR\ps3sdk\mp3declib\DirectSpuLinkLibrary\Ppu" [$PS3]
 		$AdditionalIncludeDirectories	"$BASE;$ESRCDIR\;$ESRCDIR\audio;$ESRCDIR\audio\private;$ESRCDIR\audio\private\snd_op_sys;$ESRCDIR\audio\public"
-		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\dx9sdk\include" [$WIN32]
+		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\thirdparty\dxsdk\include" [$WINDOWS]
 		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\thirdparty\sdl\include;$SRCDIR\thirdparty\sdl_mixer"	[$LINUX]
 		$PreprocessorDefinitions		"$BASE;$EXTRADEFINES;USE_CONVARS;VOICE_OVER_IP;BUMPMAP;__USEA3D;_ADD_EAX_;ENGINE_DLL;VERSION_SAFE_STEAM_API_INTERFACES;PROTECTED_THINGS_ENABLE;USE_BREAKPAD_HANDLER;PORTAL2"
 		$PreprocessorDefinitions		"$BASE;$EXTRADEFINES;fopen=dont_use_fopen" [!$POSIX&&!$PS3]
 		$PreprocessorDefinitions		"$BASE;DEDICATED;SWDS;NO_BINK" [$DEDICATED]
-		$PreprocessorDefinitions		"$BASE;PORTAL2_PUZZLEMAKER"		[ $WIN32 || $OSXALL || $LINUX ]
+		$PreprocessorDefinitions		"$BASE;PORTAL2_PUZZLEMAKER"		[ $WINDOWS || $OSXALL || $LINUX ]
 	}
 
 	$Linker
 	{
 		$AdditionalDependencies			"$BASE libnet_stub.a libnetctl_stub.a libaudio_stub.a libvoice_stub.a libmic_stub.a libspurs_jq_stub.a libsysutil_userinfo_stub.a libsysutil_savedata_stub.a $SRCDIR\ps3sdk\mp3declib\DirectSpuLinkLibrary\Ppu\Mp3DecLibPpu.a $SRCDIR\ps3sdk\mp3declib\mp3dec_lib.a" [$PS3]
-		$AdditionalDependencies			"$BASE dinput8.lib winmm.lib wsock32.lib ws2_32.lib wininet.lib vfw32.lib Rpcrt4.lib Iphlpapi.lib" [$WIN32]
-		$AdditionalLibraryDirectories	"$BASE;$SRCDIR\lib\common\vc7;$SRCDIR\dx9sdk\lib" [$WIN32]
+		$AdditionalDependencies			"$BASE dinput8.lib winmm.lib wsock32.lib ws2_32.lib wininet.lib vfw32.lib Rpcrt4.lib Iphlpapi.lib" [$WINDOWS]
+		$AdditionalLibraryDirectories	"$BASE;$SRCDIR\lib\common\vc7;$SRCDIR\thirdparty\dxsdk\lib" [$WIN32]
+		$AdditionalLibraryDirectories	"$BASE;$SRCDIR\thirdparty\dxsdk\lib\x64" [$WIN64]
 		$SystemFrameworks				"Carbon;AppKit;OpenAL;CoreAudio;AudioToolbox;SystemConfiguration;Quicktime;AudioUnit" [$OSXALL]
 		$SystemLibraries				"iconv" [$OSXALL]
 		$SystemLibraries				"SDL2" [$LINUXALL && !$DEDICATED]
-		$AdditionalOptions				"$BASE /nodefaultlib:msvcrt.lib" [$WIN32]
+		$AdditionalOptions				"$BASE /nodefaultlib:msvcrt.lib" [$WINDOWS]
 		// "-z muldefs" linker flag required for linux bink library...
 		$GCC_ExtraLinkerFlags			"-z muldefs -L/usr/lib32 -L/usr/lib -L$SRCDIR/thirdparty/sdl/build/.libs" [$LINUXALL]
 	}
@@ -415,10 +416,10 @@ $Project $EPROJ
 		$File	"$ESRCDIR\enginesoundclient.cpp" [!$DEDICATED]
 		$File	"$ESRCDIR\engsoundservice.cpp" [!$DEDICATED]
 		$File   "$ESRCDIR\audio\private\voice_wavefile.cpp"
-		$File	"$ESRCDIR\audio\private\mpafile.cpp"			[$WIN32||$OSXALL||$LINUX]
-		$File	"$ESRCDIR\audio\private\mpaheader.cpp"		[$WIN32||$OSXALL||$LINUX]
+		$File	"$ESRCDIR\audio\private\mpafile.cpp"			[$WINDOWS||$OSXALL||$LINUX]
+		$File	"$ESRCDIR\audio\private\mpaheader.cpp"		[$WINDOWS||$OSXALL||$LINUX]
 		$File	"$ESRCDIR\audio\private\snd_posix.cpp" [$POSIX]
-		$File   "$ESRCDIR\audio\private\windows_audio.cpp" [$WIN32]
+		$File   "$ESRCDIR\audio\private\windows_audio.cpp" [$WINDOWS]
 
 		{
 			$Configuration
@@ -503,15 +504,15 @@ $Project $EPROJ
 		}
 		
 		// WIN32 only audio files
-		$File	"$ESRCDIR\audio\private\voice.cpp"							[$WIN32 || $PS3||$OSXALL||$LINUX] \
-				"$ESRCDIR\audio\private\snd_dev_direct.cpp"					[$WIN32] \
-				"$ESRCDIR\audio\private\snd_dev_wave.cpp"					[$WIN32] \
-				"$ESRCDIR\audio\private\snd_mp3_source.cpp"					[$WIN32||$OSXALL||($LINUXALL&&!$DEDICATED)] \
-				"$ESRCDIR\audio\private\snd_wave_mixer_mp3.cpp"				[$WIN32||$OSXALL||($LINUXALL&&!$DEDICATED)] \
-				"$ESRCDIR\audio\private\vbrheader.cpp"						[$WIN32||$OSXALL||$LINUX] \
-				"$ESRCDIR\audio\private\voice_mixer_controls.cpp"			[$WIN32 || $PS3] \
-				"$ESRCDIR\audio\private\voice_record_dsound.cpp"				[$WIN32] \
-				"$ESRCDIR\audio\private\voice_sound_engine_interface.cpp"	[$WIN32 || $PS3||$OSXALL||$LINUX]
+		$File	"$ESRCDIR\audio\private\voice.cpp"							[$WINDOWS || $PS3||$OSXALL||$LINUX] \
+				"$ESRCDIR\audio\private\snd_dev_direct.cpp"					[$WINDOWS] \
+				"$ESRCDIR\audio\private\snd_dev_wave.cpp"					[$WINDOWS] \
+				"$ESRCDIR\audio\private\snd_mp3_source.cpp"					[$WINDOWS||$OSXALL||($LINUXALL&&!$DEDICATED)] \
+				"$ESRCDIR\audio\private\snd_wave_mixer_mp3.cpp"				[$WINDOWS||$OSXALL||($LINUXALL&&!$DEDICATED)] \
+				"$ESRCDIR\audio\private\vbrheader.cpp"						[$WINDOWS||$OSXALL||$LINUX] \
+				"$ESRCDIR\audio\private\voice_mixer_controls.cpp"			[$WINDOWS || $PS3] \
+				"$ESRCDIR\audio\private\voice_record_dsound.cpp"				[$WINDOWS] \
+				"$ESRCDIR\audio\private\voice_sound_engine_interface.cpp"	[$WINDOWS || $PS3||$OSXALL||$LINUX]
 		{
 			$Configuration
 			{
@@ -579,16 +580,16 @@ $Project $EPROJ
 			$File	"$ESRCDIR\audio\public\voice.h"
 			$File	"$ESRCDIR\audio\public\vox.h"
 			$File	"$ESRCDIR\audio\public\vjobs\mp3dec_shared.h"				[$PS3]
-			$File	"$ESRCDIR\audio\private\mpafile.h"							[$WIN32]
-			$File	"$ESRCDIR\audio\private\mpaheader.h"							[$WIN32]
-			$File	"$ESRCDIR\audio\private\vbrheader.h"							[$WIN32]
+			$File	"$ESRCDIR\audio\private\mpafile.h"							[$WINDOWS]
+			$File	"$ESRCDIR\audio\private\mpaheader.h"							[$WINDOWS]
+			$File	"$ESRCDIR\audio\private\vbrheader.h"							[$WINDOWS]
 			$File	"$ESRCDIR\audio\private\circularbuffer.h"
 			$File	"$ESRCDIR\audio\private\eax.h"
 			$File	"$ESRCDIR\audio\private\snd_channels.h"
 			$File	"$ESRCDIR\audio\private\snd_convars.h"
 			$File	"$ESRCDIR\audio\private\snd_dev_common.h"
-			$File	"$ESRCDIR\audio\private\snd_dev_direct.h"					[$WIN32]
-			$File	"$ESRCDIR\audio\private\snd_dev_wave.h"						[$WIN32]
+			$File	"$ESRCDIR\audio\private\snd_dev_direct.h"					[$WINDOWS]
+			$File	"$ESRCDIR\audio\private\snd_dev_wave.h"						[$WINDOWS]
 			$File	"$ESRCDIR\audio\private\snd_dev_xaudio.h"					[$X360]
 			$File	"$ESRCDIR\audio\private\snd_dev_ps3audio.h"					[$PS3]
 			$File	"$ESRCDIR\audio\private\snd_ps3_mp3dec.h"					[$PS3]
@@ -1028,7 +1029,7 @@ $Project $EPROJ
 		$File	"$SRCDIR\public\vgui\dar.h"
 		$File	"$SRCDIR\public\datamap.h"
 		$File	"$SRCDIR\public\tier0\dbg.h"
-		$File	"$SRCDIR\dx9sdk\include\dinput.h"
+		$File	"$SRCDIR\thirdparty\dxsdk\include\dinput.h"
 		$File	"$SRCDIR\public\disp_vertindex.h"
 		$File	"$SRCDIR\public\dlight.h"
 		$File	"$SRCDIR\public\dt_utlvector_recv.h"
@@ -1216,7 +1217,8 @@ $Project $EPROJ
 	
 	$Folder	"Link libraries"
 	{
-		$ImpLib	steam_api							[!$X360 && !$NO_STEAM]
+		$ImpLib	steam_api							[!$X360 && !$WIN64 && !$NO_STEAM]
+		$ImpLib	steam_api64						[$WIN64 && !$NO_STEAM]
 
 		$Lib	appframework
 		$Lib	bitmap
@@ -1225,14 +1227,16 @@ $Project $EPROJ
 		$Lib	matsys_controls						[!$DEDICATED]
 		$Lib	tier2
 		$Lib	tier3
-		$Lib    videocfg							[$WIN32||$OSXALL||($LINUXALL&&!$DEDICATED)]
+		$Lib    videocfg							[$WINDOWS||$OSXALL||($LINUXALL&&!$DEDICATED)]
 		$Lib	vtf
 		$Lib	vgui_controls						[!$DEDICATED]
 		$Lib	"$LIBCOMMON\bzip2"
-		$Lib	"$LIBCOMMON\jpeglib" [$WIN32||$OSXALL||$LINUX]
+		$Lib	"$LIBCOMMON\jpeglib" [$WINDOWS||$OSXALL||$LINUX]
 
-		$File	"$SRCDIR\DX9SDK\lib\dsound.lib"		[$WIN32]
-		$File	"$SRCDIR\DX9SDK\lib\dxguid.lib"		[$WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\dsound.lib"		[$WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\dxguid.lib"		[$WIN32]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\x64\dsound.lib"		[$WIN64]
+		$File	"$SRCDIR\thirdparty\dxsdk\lib\x64\dxguid.lib"		[$WIN64]
 		$File	"$SRCDIR\lib\common\binkxenon.lib"	[$X360]
 		$File	"$SRCDIR\lib\common\binkps3.a"		[$PS3]
 		$File	"$SRCDIR\lib\common\binklnx.a"		[$LINUX]

@@ -10,6 +10,10 @@
 #pragma once
 #endif
 
+#ifdef GetMessage
+#undef GetMessage
+#endif
+
 namespace GCSDK
 {
 

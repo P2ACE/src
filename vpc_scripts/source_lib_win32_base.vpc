@@ -11,7 +11,7 @@ $MacroRequired				"OUTLIBNAME"	"$PROJECTNAME"
 $MacroRequired				"OUTLIBDIR"
 
 $Macro PLATSUBDIR	"\."	[$WIN32]
-$Macro PLATSUBDIR	"\x64"	[$WIN64]
+$Macro PLATSUBDIR	"\win64"	[$WIN64]
 $Macro OUTLIBDIR	"$OUTLIBDIR$PLATSUBDIR"
 $Macro LIBPUBLIC	"$SRCDIR\lib\public$PLATSUBDIR"
 $Macro LIBCOMMON	"$SRCDIR\lib\common$PLATSUBDIR"
@@ -50,7 +50,7 @@ $Configuration
 	$PreBuildEvent
 	{
 		$CommandLine		"if EXIST $OUTLIBDIR\$(TargetName).lib ( for /f $QUOTEdelims=$QUOTE %%A in ('attrib $QUOTE$OUTLIBDIR\$(TargetName).lib$QUOTE') do set valveTmpIsReadOnly=$QUOTE%%A$QUOTE" "\n" \
-							") else ( mkdir $OUTLIBDIR )" "\n" \
+							") else ( if not exist $OUTLIBDIR mkdir $OUTLIBDIR )" "\n" \
 							"set valveTmpIsReadOnlyLetter=%valveTmpIsReadOnly:~6,1%" "\n" \
 							"if $QUOTE%valveTmpIsReadOnlyLetter%$QUOTE==$QUOTER$QUOTE (" "\n" \
 							"    attrib -r $OUTLIBDIR\$(TargetName).lib" "\n" \

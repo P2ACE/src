@@ -18,9 +18,8 @@
 #define USE_NATIVE_SLIST
 #endif
 
-#if defined( USE_NATIVE_SLIST ) && !defined( _X360 ) && !defined( _PS3 )
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#if defined( USE_NATIVE_SLIST ) && defined( PLATFORM_WINDOWS_PC64 )
+#define USE_TIER0_NATIVE_SLIST_WRAPPERS
 #endif
 
 #include "tier0/dbg.h"
@@ -63,7 +62,29 @@ PLATFORM_INTERFACE bool RunTSListTests( int nListSize = 10000, int nTests = 1 );
 //-----------------------------------------------------------------------------
 //#define USE_NATIVE_SLIST
 
-#ifdef USE_NATIVE_SLIST
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+struct TSLIST_NODE_ALIGN TSLNodeBase_t
+{
+	TSLNodeBase_t *Next;
+}
+TSLIST_NODE_ALIGN_POST;
+
+union TSLIST_HEAD_ALIGN TSLHead_t
+{
+	struct
+	{
+		uint64 Alignment;
+		uint64 Region;
+	};
+}
+TSLIST_HEAD_ALIGN_POST;
+
+PLATFORM_INTERFACE void TSList_InitializeHead( TSLHead_t *pHead );
+PLATFORM_INTERFACE TSLNodeBase_t *TSList_Push( TSLHead_t *pHead, TSLNodeBase_t *pNode );
+PLATFORM_INTERFACE TSLNodeBase_t *TSList_Pop( TSLHead_t *pHead );
+PLATFORM_INTERFACE TSLNodeBase_t *TSList_Flush( TSLHead_t *pHead );
+PLATFORM_INTERFACE int TSList_QueryDepth( const TSLHead_t *pHead );
+#elif defined( USE_NATIVE_SLIST )
 typedef SLIST_ENTRY TSLNodeBase_t;
 typedef SLIST_HEADER TSLHead_t;
 #else
@@ -115,7 +136,9 @@ public:
 			DebuggerBreak();
 		}
 
-#ifdef USE_NATIVE_SLIST
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+		TSList_InitializeHead( &m_Head );
+#elif defined( USE_NATIVE_SLIST )
 		InitializeSListHead( &m_Head );
 #else
 		m_Head.value64 = (int64)0;
@@ -137,7 +160,9 @@ public:
 		}
 #endif
 
-#ifdef USE_NATIVE_SLIST
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+		return TSList_Push( &m_Head, pNode );
+#elif defined( USE_NATIVE_SLIST )
 #ifdef _X360
 		// integrated write-release barrier
 		return (TSLNodeBase_t *)InterlockedPushEntrySListRelease( &m_Head, pNode );
@@ -174,7 +199,9 @@ public:
 
 	TSLNodeBase_t *Pop()
 	{
-#ifdef USE_NATIVE_SLIST
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+		return TSList_Pop( &m_Head );
+#elif defined( USE_NATIVE_SLIST )
 #ifdef _X360
 		// integrated read-acquire barrier
 		TSLNodeBase_t *pNode = (TSLNodeBase_t *)InterlockedPopEntrySListAcquire( &m_Head );
@@ -212,7 +239,9 @@ public:
 
 	TSLNodeBase_t *Detach()
 	{
-#ifdef USE_NATIVE_SLIST
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+		return TSList_Flush( &m_Head );
+#elif defined( USE_NATIVE_SLIST )
 		TSLNodeBase_t *pBase = (TSLNodeBase_t *)InterlockedFlushSList( &m_Head );
 #if defined( _X360 ) || defined( _PS3 )
 		__lwsync(); // read-acquire barrier
@@ -249,7 +278,9 @@ public:
 
 	int Count() const
 	{
-#ifdef USE_NATIVE_SLIST
+#if defined( USE_TIER0_NATIVE_SLIST_WRAPPERS )
+		return TSList_QueryDepth( &m_Head );
+#elif defined( USE_NATIVE_SLIST )
 		return QueryDepthSList( const_cast<TSLHead_t*>( &m_Head ) );
 #else
 		return m_Head.value.Depth;
@@ -834,9 +865,10 @@ private:
 	bool InterlockedCompareExchangeNodeLink( NodeLink_t volatile *pLink, const NodeLink_t &value, const NodeLink_t &comperand )
 	{
 		AUTO_LOCK( m_ExchangeMutex );
-		if ( pLink->value64 == comperand.value64 )
+		if ( pLink->value.pNode == comperand.value.pNode && pLink->value.sequence == comperand.value.sequence )
 		{
-			pLink->value64  = value.value64;
+			pLink->value.pNode = value.value.pNode;
+			pLink->value.sequence = value.value.sequence;
 			return true;
 		}
 		return false;

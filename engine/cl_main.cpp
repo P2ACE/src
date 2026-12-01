@@ -462,7 +462,11 @@ bool CL_CheckCRCs( const char *pszMap )
 
 	// Check to see that our copy of the client side dll matches the server's.
 	// Client side DLL  CRC check.
+#if defined( _WIN64 )
+	Q_snprintf( szDllName, sizeof( szDllName ), "bin\\win64\\client.dll" );
+#else
 	Q_snprintf( szDllName, sizeof( szDllName ), "bin\\client.dll" );
+#endif
 
 	CRC32_t clientDllCRC;
 	if ( !CRC_File( &clientDllCRC, szDllName) && !demoplayer->IsPlayingBack() )

@@ -679,7 +679,7 @@ void CPredictedPlayerController::DoneReferencingPreviousCommands( int iCommandNu
 			{
 				if ( m_pReferencedBackup )
 				{
-					int iOffset = ((const uint8 *)(m_pReferencedBackup - i)) - ((const uint8 *)m_PredictionBackups.Base());
+					ptrdiff_t iOffset = ((const uint8 *)(m_pReferencedBackup - i)) - ((const uint8 *)m_PredictionBackups.Base());
 					m_PredictionBackups.RemoveMultipleFromHead( i );
 					m_pReferencedBackup = ( iOffset >= 0 ) ? (PlayerControllerPredictionBackups_t::BackupData_t *)(((uint8 *)m_PredictionBackups.Base()) + iOffset) : NULL;
 				}

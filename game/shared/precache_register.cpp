@@ -36,7 +36,7 @@ static const char *s_pPrecacheResourceTypeName[] =
 class CPrecacheHandler : public IPrecacheHandler
 {
 public:
-	void CacheResource( PrecacheResourceType_t nType, const char *pName, bool bPrecache, ResourceList_t hResourceList, int *pIndex = NULL );
+	void CacheResource( PrecacheResourceType_t nType, const char *pName, bool bPrecache, ResourceList_t hResourceList, void *pIndex = NULL );
 
 private:
 	void CacheResourceFile( const char *pFilename, bool bPrecache, ResourceList_t hResourceList );
@@ -198,13 +198,16 @@ void CPrecacheHandler::PrecachePhysicsSounds( const char *pName, bool bPrecache,
 // Caches/uncaches resources
 //-----------------------------------------------------------------------------
 void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *pName, 
-	bool bPrecache, ResourceList_t hResourceList, int *pIndex )
+	bool bPrecache, ResourceList_t hResourceList, void *pIndex )
 {
 	if ( bPrecache )
 	{
 		if ( pIndex )
 		{
-			*pIndex = 0;
+			if ( nType == PARTICLE_MATERIAL )
+				*(intp *)pIndex = 0;
+			else
+				*(int *)pIndex = 0;
 		}
 
 		switch( nType )
@@ -216,7 +219,7 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 			PrecacheMaterial( pName ); 
 			if ( pIndex )
 			{
-				*pIndex = GetMaterialIndex( pName );
+				*(int *)pIndex = GetMaterialIndex( pName );
 			}
 			if ( hResourceList != RESOURCE_LIST_INVALID )
 			{
@@ -227,16 +230,13 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 		case PARTICLE_MATERIAL:
 			{
 #ifdef CLIENT_DLL
-				// FIXME: NOTE! This is not 64-bit safe.
-				// Hopefully we can remove PARTICLE_MATERIAL soon though.
-				// It can go away once we retire the old-style particle system
-				int nIndex = (int)( ParticleMgr()->GetPMaterial( pName ) );
+				intp nIndex = (intp)( ParticleMgr()->GetPMaterial( pName ) );
 #else
-				int nIndex = 0;
+				intp nIndex = 0;
 #endif
 				if ( pIndex )
 				{
-					*pIndex = nIndex;
+					*(intp *)pIndex = nIndex;
 				}
 			}
 			break;
@@ -254,7 +254,7 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 				int nIndex = UTIL_PrecacheDecal( pName, true );
 				if ( pIndex )
 				{
-					*pIndex = nIndex;
+					*(int *)pIndex = nIndex;
 				}
 			}
 			break;
@@ -264,7 +264,7 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 				int nIndex = CBaseEntity::PrecacheModel( pName );
 				if ( pIndex )
 				{
-					*pIndex = nIndex;
+					*(int *)pIndex = nIndex;
 				}
 				if ( hResourceList != RESOURCE_LIST_INVALID )
 				{
@@ -278,7 +278,7 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 				int nIndex = CBaseEntity::PrecacheScriptSound( pName );
 				if ( pIndex )
 				{
-					*pIndex = nIndex;
+					*(int *)pIndex = nIndex;
 				}
 				if ( hResourceList != RESOURCE_LIST_INVALID )
 				{
@@ -291,7 +291,7 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 			PrecacheParticleSystem( pName );
 			if ( pIndex )
 			{
-				*pIndex = GetParticleSystemIndex( pName );
+				*(int *)pIndex = GetParticleSystemIndex( pName );
 			}
 			if ( hResourceList != RESOURCE_LIST_INVALID )
 			{
@@ -317,7 +317,10 @@ void CPrecacheHandler::CacheResource( PrecacheResourceType_t nType, const char *
 	// Blat out value
 	if ( pIndex )
 	{
-		*pIndex = 0;
+		if ( nType == PARTICLE_MATERIAL )
+			*(intp *)pIndex = 0;
+		else
+			*(int *)pIndex = 0;
 	}
 
 	switch( nType )

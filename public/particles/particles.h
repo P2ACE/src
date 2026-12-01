@@ -2330,7 +2330,7 @@ public:
 class C4VInterpolatedAttributeIterator : public C4VAttributeIterator
 {
 protected:
-	int m_nOldDataOffset;
+	ptrdiff_t m_nOldDataOffset;
 
 	FORCEINLINE FourVectors const *PreviousData( void ) const
 	{
