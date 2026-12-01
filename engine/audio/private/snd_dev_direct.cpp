@@ -172,10 +172,18 @@ bool CAudioDirectSound::Init( void )
 
 			if ( windows_speaker_config.IsValid() && windows_speaker_config.GetInt() >= 5 )
 			{
-				// For 5.1, we need to use Miles otherwise the movies will play in stereo
+				// For 5.1, try Miles if available; otherwise fall back to DirectSound
 				VAudioInit();
 				void * pMilesEngine = vaudio ? vaudio->CreateMilesAudioEngine() : NULL;
-				if ( g_pBIK->SetMilesSoundDevice( pMilesEngine ) == 0 )
+				if ( pMilesEngine )
+				{
+					if ( g_pBIK->SetMilesSoundDevice( pMilesEngine ) == 0 )
+					{
+						Assert( false );
+						return false;
+					}
+				}
+				else if ( g_pBIK->SetDirectSoundDevice( pDS ) == 0 )
 				{
 					Assert( false );
 					return false;

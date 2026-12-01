@@ -735,21 +735,13 @@ bool IsValidSampleRate( int rate )
 }
 
 
+extern IVAudio *CreateMinimp3VAudio();
+
 void VAudioInit()
 {
-	if ( IsPC() && !g_pVAudioModule )
+	if ( IsPC() && !vaudio )
 	{
-		if ( !IsPosix() )
-		{
-			g_pFileSystem->GetLocalCopy( "mss32.dll" ); // vaudio_miles.dll will load this...
-		}
-		
-		g_pVAudioModule = FileSystem_LoadModule( "vaudio_miles" );
-		if ( g_pVAudioModule )
-		{
-			CreateInterfaceFn vaudioFactory = Sys_GetFactory( g_pVAudioModule );
-			vaudio = (IVAudio *)vaudioFactory( VAUDIO_INTERFACE_VERSION, NULL );
-		}
+		vaudio = CreateMinimp3VAudio();
 	}
 }
 /*
@@ -946,7 +938,8 @@ void S_Shutdown(void)
 			if ( vaudio )
 				delete vaudio;
 
-			FileSystem_UnloadModule( g_pVAudioModule );
+			if ( g_pVAudioModule )
+				FileSystem_UnloadModule( g_pVAudioModule );
 			g_pVAudioModule = NULL;
 			vaudio = NULL;
 		}
