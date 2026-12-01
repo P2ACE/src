@@ -30,7 +30,7 @@ static short PHYS_SAVE_RESTORE_VERSION = 5;
 struct PhysBlockHeader_t
 {
 	int				nSaved;
-	IPhysicsObject	*pWorldObject;
+	uint32			pWorldObject;
 
 	inline void Clear()
 	{
@@ -42,8 +42,8 @@ struct PhysBlockHeader_t
 };
 BEGIN_SIMPLE_DATADESC( PhysBlockHeader_t )
 	DEFINE_FIELD( nSaved,	FIELD_INTEGER ),
-	// NOTE: We want to save the actual address here for remapping, so use an integer
-	DEFINE_FIELD( pWorldObject, FIELD_INTEGER ),	
+	// NOTE: We want to save a 32-bit pointer/ID here for remapping (cross-compatible between 32-bit and 64-bit saves)
+	DEFINE_FIELD( pWorldObject, FIELD_INTEGER ),
 END_DATADESC()
 
 #if defined(_STATIC_LINKED) && defined(CLIENT_DLL)
@@ -148,7 +148,11 @@ public:
 
 	virtual void Save( ISave *pSave ) 
 	{
-		m_blockHeader.pWorldObject = g_PhysWorldObject;
+#ifdef PLATFORM_64BITS
+		m_blockHeader.pWorldObject = physenv ? physenv->PreSave( g_PhysWorldObject ) : 0;
+#else
+		m_blockHeader.pWorldObject = (uint32)(uintptr_t)g_PhysWorldObject;
+#endif
 		m_blockHeader.nSaved = m_QueuedSaves.Count();
 
 		while ( m_QueuedSaves.Count() )
@@ -178,6 +182,12 @@ public:
 			}
 			m_QueuedSaves.RemoveAtHead();
 		}
+#ifdef PLATFORM_64BITS
+		if ( physenv )
+		{
+			physenv->PostSave();
+		}
+#endif
 	}
 	
 	//---------------------------------
@@ -234,7 +244,7 @@ public:
 				physprerestoreparams_t params;
 				params.recreatedObjectCount = 1;
 				params.recreatedObjectList[0].pNewObject = g_PhysWorldObject;
-				params.recreatedObjectList[0].pOldObject = m_blockHeader.pWorldObject;
+				params.recreatedObjectList[0].pOldObject = (void *)(uintptr_t)m_blockHeader.pWorldObject;
 				physenv->PreRestore( params );
 			}
 

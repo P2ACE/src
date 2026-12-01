@@ -11,7 +11,11 @@
 //-----------------------------------------------------------------------------
 // Phys pointer association
 //-----------------------------------------------------------------------------
-static CUtlMap<void *, void *> s_VPhysPtrMap( 0, 0, DefLessFunc(void *) );
+static CUtlMap<uint32, void *> s_VPhysPtrMap( 0, 0, DefLessFunc(uint32) );
+#ifdef PLATFORM_64BITS
+static CUtlMap<void *, uint32> s_VPhysSaveIdMap( 0, 0, DefLessFunc(void *) );
+static uint32 s_nNextVPhysSaveId = 1;
+#endif
 
 
 CVPhysPtrSaveRestoreOps g_VPhysPtrSaveRestoreOps;
@@ -21,10 +25,41 @@ CVPhysPtrUtlVectorSaveRestoreOps g_VPhysPtrUtlVectorSaveRestoreOps;
 //-----------------------------------------------------------------------------
 // Phys pointer association
 //-----------------------------------------------------------------------------
-static void AddPtrAssociation( void *pOldValue, void *pNewValue )
+static void AddPtrAssociation( uint32 oldId, void *pNewValue )
 {
-	s_VPhysPtrMap.Insert( pOldValue, pNewValue );
+	s_VPhysPtrMap.Insert( oldId, pNewValue );
 }
+
+static uint32 GetVPhysSaveId( void *pObject )
+{
+#ifdef PLATFORM_64BITS
+	if ( !pObject )
+		return 0;
+	int idx = s_VPhysSaveIdMap.Find( pObject );
+	if ( idx != s_VPhysSaveIdMap.InvalidIndex() )
+		return s_VPhysSaveIdMap[idx];
+	uint32 id = s_nNextVPhysSaveId++;
+	s_VPhysSaveIdMap.Insert( pObject, id );
+	return id;
+#else
+	return (uint32)(uintptr_t)pObject;
+#endif
+}
+
+#ifdef PLATFORM_64BITS
+unsigned int CPhysicsEnvironment::PreSave( void *pWorldObject )
+{
+	s_VPhysSaveIdMap.RemoveAll();
+	s_nNextVPhysSaveId = 1;
+	return GetVPhysSaveId( pWorldObject );
+}
+
+void CPhysicsEnvironment::PostSave()
+{
+	s_VPhysSaveIdMap.RemoveAll();
+	s_nNextVPhysSaveId = 1;
+}
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -57,7 +92,8 @@ bool CPhysicsEnvironment::Save( const physsaveparams_t &params )
 	
 	if ( type >= 0 && type < PIID_NUM_TYPES )
 	{
-		params.pSave->WriteInt( (int *)&params.pObject );
+		uint32 nObjectId = GetVPhysSaveId( params.pObject );
+		params.pSave->WriteInt( (int *)&nObjectId );
 		return (*saveFuncs[type])( params, params.pObject );
 	}
 	return false;
@@ -79,7 +115,7 @@ void CPhysicsEnvironment::PreRestore( const physprerestoreparams_t &params )
 	g_VPhysPtrSaveRestoreOps.PreRestore();
 	for ( int i = 0; i < params.recreatedObjectCount; i++ )
 	{
-		AddPtrAssociation( params.recreatedObjectList[i].pOldObject, params.recreatedObjectList[i].pNewObject );
+		AddPtrAssociation( (uint32)(uintptr_t)params.recreatedObjectList[i].pOldObject, params.recreatedObjectList[i].pNewObject );
 	}
 }
 
@@ -104,11 +140,11 @@ bool CPhysicsEnvironment::Restore( const physrestoreparams_t &params )
 	
 	if ( type >= 0 && type < PIID_NUM_TYPES )
 	{
-		void *pOldObject;
-		params.pRestore->ReadInt( (int *)&pOldObject );
+		uint32 nOldObjectId = 0;
+		params.pRestore->ReadInt( (int *)&nOldObjectId );
 		if ( (*restoreFuncs[type])( params, params.ppObject ) )
 		{
-			AddPtrAssociation( pOldObject, *params.ppObject );
+			AddPtrAssociation( nOldObjectId, *params.ppObject );
 			if ( type == PIID_IPHYSICSOBJECT )
 			{
 				m_objects.AddToTail( (IPhysicsObject *)(*params.ppObject) );
@@ -132,12 +168,13 @@ void CPhysicsEnvironment::PostRestore()
 
 void CVPhysPtrSaveRestoreOps::Save( const SaveRestoreFieldInfo_t &fieldInfo, ISave *pSave )
 {
-	int *pField = (int *)fieldInfo.pField;
+	void **ppField = (void **)fieldInfo.pField;
 	int nObjects = fieldInfo.pTypeDesc->fieldSize;
 	for ( int i = 0; i < nObjects; i++ )
 	{
-		pSave->WriteInt( pField );
-		++pField;
+		uint32 nObjectId = GetVPhysSaveId( *ppField );
+		pSave->WriteInt( (int *)&nObjectId );
+		++ppField;
 	}
 }
 
@@ -156,9 +193,10 @@ void CVPhysPtrSaveRestoreOps::Restore( const SaveRestoreFieldInfo_t &fieldInfo, 
 	int nObjects = fieldInfo.pTypeDesc->fieldSize;
 	for ( int i = 0; i < nObjects; i++ )
 	{
-		pRestore->ReadInt( (int *)ppField );
+		uint32 nOldObjectId = 0;
+		pRestore->ReadInt( (int *)&nOldObjectId );
 
-		int iNewVal = s_VPhysPtrMap.Find( *ppField );
+		int iNewVal = s_VPhysPtrMap.Find( nOldObjectId );
 		if ( iNewVal != s_VPhysPtrMap.InvalidIndex() )
 		{
 			*ppField = s_VPhysPtrMap[iNewVal];
@@ -192,7 +230,8 @@ void CVPhysPtrUtlVectorSaveRestoreOps::Save( const SaveRestoreFieldInfo_t &field
 	pSave->WriteInt( &nObjects );
 	for ( int i = 0; i < nObjects; i++ )
 	{
-		pSave->WriteInt( &pUtlVector->Element(i) );
+		uint32 nObjectId = GetVPhysSaveId( pUtlVector->Element(i) );
+		pSave->WriteInt( (int *)&nObjectId );
 	}
 }
 
@@ -207,10 +246,11 @@ void CVPhysPtrUtlVectorSaveRestoreOps::Restore( const SaveRestoreFieldInfo_t &fi
 	pUtlVector->AddMultipleToTail( nObjects );
 	for ( int i = 0; i < nObjects; i++ )
 	{
-		void **ppElem = (void**)(&pUtlVector->Element(i));
-		pRestore->ReadInt( (int*)ppElem );
+		void **ppElem = &pUtlVector->Element(i);
+		uint32 nOldObjectId = 0;
+		pRestore->ReadInt( (int *)&nOldObjectId );
 
-		int iNewVal = s_VPhysPtrMap.Find( *ppElem );
+		int iNewVal = s_VPhysPtrMap.Find( nOldObjectId );
 		if ( iNewVal != s_VPhysPtrMap.InvalidIndex() )
 		{
 			*ppElem = s_VPhysPtrMap[iNewVal];

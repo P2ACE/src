@@ -684,6 +684,10 @@ public:
 
 	// destroy a CPhysCollide used in CreatePolyObject()/CreatePolyObjectStatic() when any owning IPhysicsObject is flushed from the queued deletion list.
 	virtual void DestroyCollideOnDeadObjectFlush( CPhysCollide * ) = 0; //should only be used after calling DestroyObject() on all IPhysicsObjects created with it.
+#ifdef PLATFORM_64BITS
+	virtual unsigned int	PreSave( void *pWorldObject ) = 0;
+	virtual void			PostSave() = 0;
+#endif
 };
 
 enum callbackflags

@@ -752,7 +752,7 @@ bool CSave::WriteBasicField( const char *pname, void *pData, datamap_t *pRootMap
 			break;
 
 		case FIELD_INTEGER64:
-			Assert( 0 );
+			WriteData( pField->fieldName, 8 * pField->fieldSize, ((char *)pData) );
 			break;
 
 		case FIELD_BOOLEAN:
@@ -1430,7 +1430,7 @@ void CRestore::ReadBasicField( const SaveRestoreRecordHeader_t &header, void *pD
 
 		case FIELD_INTEGER64:
 		{
-			Assert( 0 );
+			ReadData( (char *)pDest, 8 * pField->fieldSize, header.size );
 			break;
 		}
 

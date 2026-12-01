@@ -135,6 +135,10 @@ public:
 	virtual void DebugCheckContacts(void);
 
 	// Save/restore
+#ifdef PLATFORM_64BITS
+	virtual unsigned int PreSave( void *pWorldObject );
+	virtual void PostSave();
+#endif
 	bool Save( const physsaveparams_t &params  );
 	void PreRestore( const physprerestoreparams_t &params );
 	bool Restore( const physrestoreparams_t &params );

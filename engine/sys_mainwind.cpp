@@ -1160,6 +1160,10 @@ bool CGame::CreateGameWindow( void )
 		V_strcat( windowName, " - ", sizeof( windowName ) );
 		V_strcat( windowName, p, sizeof( windowName ) );
 	}
+
+#ifdef PLATFORM_64BITS
+	V_strcat( windowName, " - 64 Bit", sizeof( windowName ) );
+#endif
 		
 #if defined( WIN32 ) && !defined( USE_SDL )
 #ifndef DEDICATED
