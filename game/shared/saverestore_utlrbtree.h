@@ -40,7 +40,7 @@ public:
 			NULL, 
 			NULL,
 			pTreeTypeDatamap,
-			-1,
+			sizeof(typename UTLRBTREE::ElemType_t),
 		};
 		
 		datamap_t dataMap = 
@@ -89,7 +89,7 @@ public:
 			NULL, 
 			NULL,
 			pTreeTypeDatamap,
-			-1,
+			sizeof(typename UTLRBTREE::ElemType_t),
 		};
 		
 		datamap_t dataMap = 
