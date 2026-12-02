@@ -3107,6 +3107,12 @@ void TextEntry::DeleteSelected()
 	
 	// move the cursor to just after the deleted section
 	_cursorPos = x0;
+
+	// scroll left if we need to
+	if ( _cursorPos < _currentStartIndex )
+	{
+		_currentStartIndex = _cursorPos;
+	}
 	
 	_dataChanged = true;
 	
@@ -3161,6 +3167,12 @@ void TextEntry::Delete()
 	
 	// move the cursor to just after the deleted section
 	_cursorPos = x0;
+
+	// scroll left if we need to
+	if ( _cursorPos < _currentStartIndex )
+	{
+		_currentStartIndex = _cursorPos;
+	}
 	
 	_dataChanged = true;
 	
