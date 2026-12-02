@@ -568,9 +568,6 @@ void DownloadManager::MarkMapAsDownloadedFromServer( const char *serverMapName )
 //--------------------------------------------------------------------------------------------------------------
 void DownloadManager::Queue( const char *baseURL, const char *gamePath )
 {
-	if ( !CNetChan::IsValidFileForTransfer( gamePath ) )
-		return;
-
 	bool bAsHTTP = false;
 	if ( !gamePath )
 	{

@@ -187,12 +187,15 @@ void CPluginGameUIDialog::OnCommand( const char *cmd )
 			m_Entry->GetText( entryText, sizeof(entryText) );
 			Q_snprintf( userCMD, sizeof(userCMD), "%s %s\n", m_szEntryCommand, entryText );
 			
-			// Only let them run commands marked with FCVAR_CLIENTCMD_CAN_EXECUTE.
-			Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Enable_FCVAR_CLIENTCMD_CAN_EXECUTE );
+			if ( Cbuf_HasRoomForExecutionMarkers( 2 ) )
+			{
+				// Only let them run commands marked with FCVAR_CLIENTCMD_CAN_EXECUTE.
+				Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Enable_FCVAR_CLIENTCMD_CAN_EXECUTE );
 
-			Cbuf_AddText( Cbuf_GetCurrentPlayer(), userCMD );
+				Cbuf_AddText( Cbuf_GetCurrentPlayer(), userCMD );
 
-			Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Disable_FCVAR_CLIENTCMD_CAN_EXECUTE );
+				Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Disable_FCVAR_CLIENTCMD_CAN_EXECUTE );
+			}
 		}
 		Close();
 		g_PluginManager->OnPanelClosed();

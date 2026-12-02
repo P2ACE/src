@@ -459,6 +459,8 @@ void CUtlMemory<T,I>::Init( int nGrowSize /*= 0*/, int nInitSize /*= 0*/ )
 		UTLMEMORY_TRACK_ALLOC();
 		MEM_ALLOC_CREDIT_CLASS();
 		m_pMemory = (T*)malloc( m_nAllocationCount * sizeof(T) );
+		if ( !m_pMemory )
+			Plat_FatalError( "CUtlMemory::Init: Attempted to allocate %llu bytes and failed!", (uint64)(m_nAllocationCount * sizeof(T)) );
 	}
 }
 

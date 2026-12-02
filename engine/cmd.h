@@ -79,6 +79,7 @@ void Cbuf_InsertText( ECommandTarget_t eTarget, const char *text, int nTickDelay
 // anything unless it's marked with FCVAR_SERVER_CAN_EXECUTE", then inserts some commands,
 // then removes the execution marker. That way, ANYTIME Cbuf_Execute() is called, 
 // it will apply the cl_restrict_server_commands rules correctly.
+bool Cbuf_HasRoomForExecutionMarkers( int cMarkers );
 void Cbuf_AddExecutionMarker( ECommandTarget_t eTarget, ECmdExecutionMarker marker );
 
 

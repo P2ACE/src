@@ -14,6 +14,8 @@
 #include "protocol.h"
 #include "inetmsghandler.h"
 #include "host.h"
+#include "host_state.h"
+#include "server.h"
 #include "netmessages.h"
 #include "replay.h"
 #include "datacache/imdlcache.h"
@@ -53,6 +55,15 @@ static ConVar net_maxfilesize( "net_maxfilesize", "16", 0, "Maximum allowed file
 static ConVar net_compresspackets( "net_compresspackets", "1", FCVAR_DEVELOPMENTONLY, "Use lz compression on game packets." );
 static ConVar net_compresspackets_minsize( "net_compresspackets_minsize", "1000", FCVAR_DEVELOPMENTONLY, "Don't bother compressing packets below this size." );
 static ConVar net_maxcleartime( "net_maxcleartime", "4.0", 0, "Max # of seconds we can wait for next packets to be sent based on rate setting (0 == no limit)." );
+
+enum eNetChanLimitMode
+{
+	NETCHANLIMIT_WARN = 0,
+	NETCHANLIMIT_KICK = 1,
+};
+
+static ConVar net_chan_limit_mode( "net_chan_limit_mode", "0", FCVAR_RELEASE, "The mode for netchan processing limits: 0 = warn, 1 = kick" );
+static ConVar net_chan_limit_msec_per_sec( "net_chan_limit_msec_per_sec", "100", FCVAR_RELEASE, "Netchannel processing is limited to so many milliseconds per second, abort connection if exceeding budget (0 = disabled)" );
 
 extern ConVar net_maxroutable;
 
@@ -704,6 +715,8 @@ CNetChan::CNetChan() : m_SplitPlayers( 0, 0, SplitPlayer_t::Less )
 	remote_address.Clear();
 	last_received = 0;
 	connect_time = 0;
+	m_flProcessingLimitStart = -1.0;
+	m_flProcessingLimitTime = 0.0;
 	
 	Q_strncpy( m_Name, "", sizeof(m_Name) ); 
 
@@ -783,6 +796,8 @@ void CNetChan::Setup(int sock, netadr_t *adr, const char * name, INetChannelHand
 	
 	last_received		= net_time;
 	connect_time		= net_time;
+	m_flProcessingLimitStart = -1.0;
+	m_flProcessingLimitTime = 0.0;
 	
 	Q_strncpy( m_Name, name, sizeof(m_Name) ); 
 
@@ -2162,6 +2177,90 @@ bool CNetChan::ProcessControlMessage( int cmd, bf_read &buf)
 	return false;
 }
 
+bool CNetChan::CheckProcessingLimit( double flStartTime, bool &bWarnedThisCall )
+{
+	int nLimitMsec = net_chan_limit_msec_per_sec.GetInt();
+	if ( nLimitMsec <= 0 )
+		return true;
+
+	// Only enforce on server-side channels during active gameplay (not level transitions)
+	if ( m_Socket != NS_SERVER || !sv.IsActive() || !HostState_IsRunning() )
+		return true;
+
+	double flNow = Plat_FloatTime();
+
+	// Reset budget every second
+	if ( m_flProcessingLimitStart < 0.0 || ( flStartTime - m_flProcessingLimitStart ) >= 1.0 )
+	{
+		m_flProcessingLimitStart = flStartTime;
+		m_flProcessingLimitTime = 0.0;
+	}
+
+	double flElapsedMsec = ( flNow - flStartTime ) * 1000.0;
+	if ( flElapsedMsec > 0.0 )
+	{
+		m_flProcessingLimitTime += flElapsedMsec;
+	}
+
+	if ( m_flProcessingLimitTime >= (double)nLimitMsec )
+	{
+		const char *pszClientName = m_Name[0] ? m_Name : remote_address.ToString();
+		CBaseClient *pClient = NULL;
+		for ( int i = 0; i < sv.GetClientCount(); ++i )
+		{
+			CBaseClient *pCandidate = sv.Client( i );
+			if ( pCandidate && pCandidate->GetNetChannel() == this )
+			{
+				pClient = pCandidate;
+				if ( pClient->GetClientName() && pClient->GetClientName()[0] )
+				{
+					pszClientName = pClient->GetClientName();
+				}
+				break;
+			}
+		}
+
+		if ( !bWarnedThisCall )
+		{
+			Warning( "Client %s (%s) hit netchan processing limit with %.2fms of processing time this second (max is %d)\n",
+				pszClientName,
+				remote_address.ToString(),
+				m_flProcessingLimitTime,
+				nLimitMsec );
+			bWarnedThisCall = true;
+		}
+
+		// Never kick local / loopback player or bots
+		bool bIsLocalOrFakeClient = IsLoopback() || ( !sv.IsDedicated() && remote_address.IsLocalhost() ) || ( pClient && pClient->IsFakeClient() );
+		if ( net_chan_limit_mode.GetInt() != NETCHANLIMIT_WARN && !bIsLocalOrFakeClient )
+		{
+			if ( pClient )
+			{
+				m_bProcessingMessages = true;
+				pClient->Disconnect( "Exceeded net channel processing limit" );
+				m_bProcessingMessages = false;
+				if ( m_bShouldDelete )
+				{
+					delete this;
+				}
+			}
+			else if ( m_MessageHandler )
+			{
+				m_bProcessingMessages = true;
+				m_MessageHandler->ConnectionCrashed( "Exceeded net channel processing limit" );
+				m_bProcessingMessages = false;
+				if ( m_bShouldDelete )
+				{
+					delete this;
+				}
+			}
+			return false;
+		}
+	}
+
+	return true;
+}
+
 bool CNetChan::ProcessMessages( bf_read &buf  )
 {
 	MDLCACHE_CRITICAL_SECTION( );
@@ -2201,6 +2300,10 @@ bool CNetChan::_ProcessMessages( bf_read &buf  )
 	bf_read democopy = buf; // create a copy of reading buffer state for demo recording
 	
 	int startbit = buf.GetNumBitsRead();
+
+	const bool bCheckLimit = ( m_Socket == NS_SERVER && net_chan_limit_msec_per_sec.GetInt() > 0 && sv.IsActive() && HostState_IsRunning() );
+	double flMsgStartTime = bCheckLimit ? Plat_FloatTime() : 0.0;
+	bool bWarnedLimitThisCall = false;
 	
 	while ( true )
 	{
@@ -2229,9 +2332,24 @@ bool CNetChan::_ProcessMessages( bf_read &buf  )
 				if ( m_bShouldDelete )
 				{
 					delete this;
+					return false;
+				}
+
+				if ( bCheckLimit )
+				{
+					CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall );
 				}
 
 				return false; // disconnect or error
+			}
+
+			if ( bCheckLimit )
+			{
+				if ( !CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall ) )
+				{
+					return false;
+				}
+				flMsgStartTime = Plat_FloatTime();
 			}
 
 			continue;
@@ -2256,6 +2374,10 @@ bool CNetChan::_ProcessMessages( bf_read &buf  )
 #if defined( NET_PARANOID_DUMPS )
 				pParanoid->Dump( this, "failed reading message" );
 #endif
+				if ( bCheckLimit )
+				{
+					CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall );
+				}
 				return false;
 			}
 #if defined( NET_PARANOID_DUMPS )
@@ -2305,13 +2427,30 @@ bool CNetChan::_ProcessMessages( bf_read &buf  )
 #if defined( NET_PARANOID_DUMPS )
 				pParanoid->Dump( this, "failed processing" );
 #endif
+				if ( bCheckLimit )
+				{
+					CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall );
+				}
 				return false;
 			}
 
 
 			if ( IsOverflowed() )
 			{
+				if ( bCheckLimit )
+				{
+					CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall );
+				}
 				return false;
+			}
+
+			if ( bCheckLimit )
+			{
+				if ( !CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall ) )
+				{
+					return false;
+				}
+				flMsgStartTime = Plat_FloatTime();
 			}
 		}
 		else
@@ -2321,6 +2460,10 @@ bool CNetChan::_ProcessMessages( bf_read &buf  )
 #if defined( NET_PARANOID_DUMPS )
 			pParanoid->Dump( this, "unknown message" );
 #endif
+			if ( bCheckLimit )
+			{
+				CheckProcessingLimit( flMsgStartTime, bWarnedLimitThisCall );
+			}
 			return false;
 		}
 	}
@@ -2474,36 +2617,73 @@ bool CNetChan::CheckReceivingList(int nList)
 	}
 	else
 	{
-		// we received a file, write it to disc and notify host
-		if ( !g_pFileSystem->FileExists(data->filename) || CL_ShouldRedownloadFile( data->filename ) )
+		static ConVar *s_pAllowUpload = NULL;
+
+		if ( !s_pAllowUpload )
 		{
-			// mae sure path exists
-			COM_CreatePath( data->filename );
+			s_pAllowUpload = g_pCVar->FindVar( "sv_allowupload" );
+		}
 
-			// open new file for write binary
-			data->file = g_pFileSystem->Open( data->filename, "wb" );
-			
-			if ( FILESYSTEM_INVALID_HANDLE != data->file )
+		if ( s_pAllowUpload && s_pAllowUpload->GetBool() )
+		{
+
+			// Make sure that this file is not being written to a location above the current directory, isn't in 
+			// writing to any locations we don't want, isn't an unsupported 
+			if ( CNetChan::IsValidFileForTransfer( data->filename ) )
 			{
-				g_pFileSystem->Write( data->buffer, data->bytes, data->file );
-				g_pFileSystem->Close( data->file );
+				// FileExists will fail with an invalid write path, but writing files will default to the game dir, which 
+				// lets servers stomp existing files. Use default write path for the below calls (this is the same as the fastdl path done in
+				// download.h/cpp
+				const char *pszPathID = NULL;
 
-				if ( net_showfragments.GetInt() == 2 )
+				// we received a file, write it to disk and notify host
+				if ( !g_pFileSystem->FileExists( data->filename, pszPathID ) )
 				{
-					DevMsg("FileReceived: %s, %i bytes (ID %i)\n", data->filename, data->bytes, data->transferID );
-				}
 
-				m_MessageHandler->FileReceived( data->filename, data->transferID, data->isReplayDemo );
+					// Make sure path exists
+					char szParentDir[ MAX_PATH ];
+					if ( !V_ExtractFilePath( data->filename, szParentDir, sizeof(szParentDir) ) )
+					{
+						szParentDir[0] = '\0';
+					}
+					g_pFileSystem->CreateDirHierarchy( szParentDir, pszPathID );
+
+					// open new file for write binary
+					data->file = g_pFileSystem->Open( data->filename, "wb", pszPathID );
+
+					if ( FILESYSTEM_INVALID_HANDLE != data->file )
+					{
+						g_pFileSystem->Write( data->buffer, data->bytes, data->file );
+						g_pFileSystem->Close( data->file );
+
+						if ( net_showfragments.GetInt() == 2 )
+						{
+							DevMsg("FileReceived: %s, %i bytes (ID %i)\n", data->filename, data->bytes, data->transferID );
+						}
+
+						m_MessageHandler->FileReceived( data->filename, data->transferID, data->isReplayDemo );
+					}
+					else
+					{
+						ConMsg("Failed to write received file '%s'!\n", data->filename );
+					}
+				}
+				else
+				{
+					// don't overwrite existing files
+					ConMsg("Download file '%s' already exists!\n", data->filename );
+				}
 			}
 			else
 			{
-				ConMsg("Failed to write received file '%s'!\n", data->filename );
+				// Something about the path or extension was unnaceptable
+				ConMsg("Download file '%s' has invalid path or extension!\n", data->filename );
 			}
 		}
 		else
 		{
-			// don't overwrite existing files
-			ConMsg("Download file '%s' already exists!\n", data->filename );
+			// We won't create the file if 'sv_allowupload' is not enabled
+			ConMsg("Download file '%s' ignored. File uploads are disabled!\n", data->filename );
 		}
 	}
 
@@ -3073,7 +3253,11 @@ bool CNetChan::ProcessStream( void )
 
 			bf_read buffer( m_StreamData.Base(), m_StreamLength );
 
-			ProcessMessages( buffer );
+			if ( !ProcessMessages( buffer ) )
+			{
+				// Channel may already have been deleted during ProcessMessages()
+				return true;
+			}
 
 			// reset stream state
 			ResetStreaming();
@@ -3421,6 +3605,8 @@ bool CNetChan::IsValidFileForTransfer( const char *pszFilename )
 		|| V_stristr( pszFilename, "cfg/" )
 		|| V_stristr( pszFilename, "~/" )
 		|| V_stristr( pszFilename, "gamemodes.txt" )
+		|| V_stristr( pszFilename, "//" )
+		|| V_stristr( pszFilename, "\\\\" )
 		)
 		return false;
 

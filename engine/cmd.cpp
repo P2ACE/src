@@ -210,8 +210,15 @@ void Cbuf_InsertText( ECommandTarget_t eTarget, const char *pText, int nTickDela
 
 
 
+bool Cbuf_HasRoomForExecutionMarkers( int cMarkers )
+{
+	LOCK_COMMAND_BUFFER();
+	return ( g_ExecutionMarkers.Count() + cMarkers ) < 2048;
+}
+
 void Cbuf_AddExecutionMarker( ECommandTarget_t eTarget, ECmdExecutionMarker marker )
 {
+	LOCK_COMMAND_BUFFER();
 	int iMarkerCode = CreateExecutionMarker();
 	
 	// CMDCHAR_ADD_EXECUTION_MARKER tells us there's a special execution thing here.
@@ -330,7 +337,12 @@ static char const *Cmd_TranslateFileAssociation(char const *param )
 			Q_strncpy( sz, temp, sizeof( sz ) );
 			Q_FileBase( sz, temp, sizeof( sz ) );
 
-			Q_snprintf( sz, sizeof( sz ), "%s %s", info.command_to_issue, temp );
+			if ( strpbrk( temp, ";\r\n\"" ) != NULL )
+			{
+				break;
+			}
+
+			Q_snprintf( sz, sizeof( sz ), "%s \"%s\"", info.command_to_issue, temp );
 			retval = sz;
 			break;
 		}		

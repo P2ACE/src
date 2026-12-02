@@ -1911,13 +1911,14 @@ void CClientState::FinishSignonState_New()
 		return;
 	}
 
-// LINUXTODO : Hacking out Steam authentication
-// 	// Don't load the client if we don't own the game
-// 	if ( NET_IsMultiplayer() && Steam3Client().SteamApps() && !Steam3Client().SteamApps()->BIsSubscribed() )
-// 	{
-// 		Host_Error( "Steam ownership check failed.\n" );
-// 		return;
-// 	} 
+#ifndef NO_STEAM
+ 	// Don't load the client if we don't own the game
+ 	if ( NET_IsMultiplayer() && Steam3Client().SteamApps() && !Steam3Client().SteamApps()->BIsSubscribed() )
+ 	{
+ 		Host_Error( "Steam ownership check failed.\n" );
+ 		return;
+ 	} 
+#endif
 
 	COM_TimestampedLog( "CL_InstallAndInvokeClientStringTableCallbacks" );
 	CL_InstallAndInvokeClientStringTableCallbacks();

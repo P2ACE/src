@@ -54,6 +54,7 @@ static ConVar droppackets	( "net_droppackets", "0", FCVAR_CHEAT, "Drops next n p
 static ConVar fakejitter	( "net_fakejitter", "0", FCVAR_CHEAT, "Jitter fakelag packet time" );
 
 static ConVar net_compressvoice( "net_compressvoice", "0", 0, "Attempt to compress out of band voice payloads (360 only)." );
+static ConVar net_recvfrom_per_frame_limit( "net_recvfrom_per_frame_limit", "1000", FCVAR_RELEASE, "Maximum number of recvfrom calls to process per frame", true, 1, false, 0 );
 ConVar net_usesocketsforloopback( "net_usesocketsforloopback", "0", 0, "Use network sockets layer even for listen server local player's packets (multiplayer only)." );
 
 static ConVar voice_xsend_debug( "voice_xsend_debug", "0" );
@@ -267,6 +268,11 @@ bool NET_StringToSockaddr( const char *s, struct sockaddr *sadr )
 	}
 	
 	return true;
+}
+
+void NET_ClearLastError( void )
+{
+	net_error = 0;
 }
 
 int NET_GetLastError( void )
@@ -1138,14 +1144,6 @@ bool NET_GetLong( const int sock, netpacket_t *packet )
 		return false;
 	}
 
-	CSplitPacketEntry *entry = NET_FindOrCreateSplitPacketEntry( sock, &packet->from );
-	Assert( entry );
-	if ( !entry )
-		return false;
-
-	entry->lastactivetime = net_time;
-	Assert( packet->from.CompareAdr( entry->from ) );
-
 	pHeader = ( SPLITPACKET * )packet->data;
 	// pHeader is network endian correct
 	sequenceNumber	= LittleLong( pHeader->sequenceNumber );
@@ -1154,6 +1152,25 @@ bool NET_GetLong( const int sock, netpacket_t *packet )
 	packetNumber	= ( packetID >> 8 );	
 	// Low byte is number of total packets
 	packetCount		= ( packetID & 0xff );	
+
+	int size = packet->size - sizeof(SPLITPACKET);
+
+	if ( packetCount <= 0 )
+	{
+		Msg( "NET_GetLong:  Split packet from %s with invalid packet count (%i)\n",
+			packet->from.ToString(),
+			packetCount );
+		return false;
+	}
+
+	if ( packetNumber < 0 || packetNumber >= packetCount )
+	{
+		Msg( "NET_GetLong:  Split packet from %s with invalid packet number (%i/%i)\n",
+			packet->from.ToString(),
+			packetNumber,
+			packetCount );
+		return false;
+	}
 
 	int nSplitSizeMinusHeader = (int)LittleShort( (short)pHeader->nSplitSize );
 	if ( nSplitSizeMinusHeader < MIN_SPLIT_SIZE ||
@@ -1180,6 +1197,43 @@ bool NET_GetLong( const int sock, netpacket_t *packet )
 		return false;
 	}
 
+	if ( size <= 0 || size > nSplitSizeMinusHeader
+		|| (packetNumber != packetCount - 1 && size != nSplitSizeMinusHeader) )
+	{
+		Msg( "NET_GetLong:  Split packet from %s with invalid fragment size %i (%i/%i, expected %i)",
+			packet->from.ToString(),
+			size,
+			packetNumber,
+			packetCount,
+			nSplitSizeMinusHeader
+			);
+		return false;
+	}
+
+	offset = (packetNumber * nSplitSizeMinusHeader);
+	int totalSize = offset + size;
+	int minTotalSize = (packetCount - 1) * nSplitSizeMinusHeader - 1;
+
+	if ( totalSize > NET_MAX_MESSAGE || minTotalSize > NET_MAX_MESSAGE )
+	{
+		Msg( "NET_GetLong:  Split packet from %s exceeds split buffer size (%i/%i) where total size %i exceeds buffer size %llu",
+			packet->from.ToString(),
+			packetNumber,
+			packetCount,
+			totalSize > minTotalSize ? totalSize : minTotalSize,
+			(uint64)NET_MAX_MESSAGE
+			);
+		return false;
+	}
+	
+	CSplitPacketEntry *entry = NET_FindOrCreateSplitPacketEntry( sock, &packet->from );
+	Assert( entry );
+	if ( !entry )
+		return false;
+
+	entry->lastactivetime = net_time;
+	Assert( packet->from.CompareAdr( entry->from ) );
+
 	// First packet in split series?
 	if ( entry->netsplit.currentSequence == -1 || 
 		sequenceNumber != entry->netsplit.currentSequence )
@@ -1200,8 +1254,6 @@ bool NET_GetLong( const int sock, netpacket_t *packet )
 			);
 		return false;
 	}
-
-	int size = packet->size - sizeof(SPLITPACKET);
 
 	if ( entry->splitflags[ packetNumber ] != sequenceNumber )
 	{
@@ -1229,11 +1281,11 @@ bool NET_GetLong( const int sock, netpacket_t *packet )
 	else
 	{
 		Msg( "NET_GetLong:  Ignoring duplicated split packet %i of %i ( %i bytes ) from %s\n", packetNumber + 1, packetCount, size, packet->from.ToString() );
+		return false;
 	}
 
 
 	// Copy the incoming data to the appropriate place in the buffer
-	offset = (packetNumber * nSplitSizeMinusHeader);
 	memcpy( entry->netsplit.buffer + offset, packet->data + sizeof(SPLITPACKET), size );
 	
 	// Have we received all of the pieces to the packet?
@@ -1297,10 +1349,12 @@ bool NET_GetLoopPacket ( netpacket_t * packet )
 	return ( NET_LagPacket( true, packet ) );	
 }
 
-bool NET_ReceiveDatagram ( const int sock, netpacket_t * packet )
+static bool NET_ReceiveDatagram ( const int sock, netpacket_t * packet, bool &bNoMorePacketsInSocketPipe )
 {
 	Assert ( packet );
 	Assert ( net_multiplayer );
+
+	bNoMorePacketsInSocketPipe = true;
 
 	struct sockaddr	from;
 	int				fromlen = sizeof(from);
@@ -1324,6 +1378,7 @@ bool NET_ReceiveDatagram ( const int sock, netpacket_t * packet )
 #endif
 
 	int ret = g_pSteamSocketMgr->recvfrom(net_socket, (char *)packet->data, NET_MAX_MESSAGE, 0, (struct sockaddr *)&from, (int *)&fromlen );
+	bNoMorePacketsInSocketPipe = ( ret <= 0 );
 	if ( ret > 0 )
 	{
 		packet->wiresize = ret;
@@ -1523,6 +1578,33 @@ bool NET_ReceiveDatagram ( const int sock, netpacket_t * packet )
 	return false;
 }
 
+bool NET_ReceiveValidDatagram ( const int sock, netpacket_t * packet )
+{
+	// Failsafe: never call recvfrom more than a fixed number of times per frame.
+	// We don't like the potential for infinite loops. Yes this means that 66000
+	// invalid packets per frame will effectively DOS the server, but at that point
+	// you're basically flooding the network and you need to solve this at a higher
+	// firewall or router level instead which is beyond the scope of our netcode.
+	// --henryg 10/12/2011
+	for ( int i = net_recvfrom_per_frame_limit.GetInt(); i > 0; --i )
+	{
+		// Attempt to receive a valid packet.
+		bool bNoMorePacketsInSocketPipe = true;
+		NET_ClearLastError();
+		if ( NET_ReceiveDatagram ( sock, packet, bNoMorePacketsInSocketPipe ) )
+		{
+			// Received a valid packet.
+			return true;
+		}
+		// Stop immediately when no more packets are available.
+		if ( bNoMorePacketsInSocketPipe || net_error )
+		{
+			break;
+		}
+	}
+	return false;
+}
+
 netpacket_t *NET_GetPacket (int sock, byte *scratch )
 {
 	if ( !net_packets.IsValidIndex( sock ) )
@@ -1561,7 +1643,7 @@ netpacket_t *NET_GetPacket (int sock, byte *scratch )
 		}
 
 		// then check UDP data 
-		if ( !NET_ReceiveDatagram( sock, &inpacket ) )
+		if ( !NET_ReceiveValidDatagram( sock, &inpacket ) )
 		{
 			// at last check if the lag system has a packet for us
 			if ( !NET_LagPacket (false, &inpacket) )

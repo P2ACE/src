@@ -1511,7 +1511,9 @@ const char *CBaseServer::GetName( void ) const
 
 bool UseCDKeyAuth()
 {
-	return true; //LINUXTODO : Hacking out Steam Authentication
+#ifdef NO_STEAM
+	return true;
+#endif
 
 	// if we are physically on a 360 (360 listen server) or we are on a PC dedicated server for 360 clients, don't require Steam auth
 	if ( IsX360() || NET_IsDedicatedForXbox() )

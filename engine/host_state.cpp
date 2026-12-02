@@ -240,6 +240,11 @@ bool HostState_IsGameShuttingDown()
 	return g_HostState.IsGameShuttingDown();
 }
 
+bool HostState_IsRunning()
+{
+	return ( g_HostState.m_currentState == HS_RUN );
+}
+
 void HostState_OnClientConnected()
 {
 	g_HostState.OnClientConnected();

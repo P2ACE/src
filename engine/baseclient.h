@@ -292,6 +292,10 @@ public:
 
 	CrossPlayPlatform_t m_ClientPlatform;
 
+	double			m_flLastStringCmdQuotaStart;
+	int				m_nNumStringCmdsInQuota;
+	bool			CheckStringCommandLimits( void );
+
 	enum
 	{
 		SNAPSHOT_SCRATCH_BUFFER_SIZE = 40000,

@@ -96,6 +96,15 @@ IClientNetworkable* CClientEntityList::GetClientNetworkable( int entnum )
 {
 	Assert( entnum >= 0 );
 	Assert( entnum < MAX_EDICTS );
+
+	// A malicious server can send a value higher than the size of the cache info array,
+	// performing an out-of-bounds read which can be escalated to an arbitrary code jump.
+	if ( entnum < 0 || entnum >= MAX_EDICTS )
+	{
+		// Return NULL if the ent num is impossible.
+		return NULL;
+	}
+
 	return m_EntityCacheInfo[entnum].m_pNetworkable;
 }
 

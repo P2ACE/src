@@ -1540,6 +1540,11 @@ bool CBaseClientState::InternalProcessStringCmd( NET_StringCmd *msg, bool bIsHLT
 	}
 
 	// Run the command, but make sure the command parser knows to only execute commands marked with FCVAR_SERVER_CAN_EXECUTE.
+	if ( !Cbuf_HasRoomForExecutionMarkers( 2 ) )
+	{
+		Warning( "CBaseClientState::ProcessStringCmd: no room for execution markers, ignoring command\n" );
+		return true;
+	}
 	Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Enable_FCVAR_SERVER_CAN_EXECUTE );
 	Cbuf_AddText( Cbuf_GetCurrentPlayer(), msg->m_szCommand );
 	Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Disable_FCVAR_SERVER_CAN_EXECUTE );
@@ -1553,13 +1558,24 @@ bool CBaseClientState::ProcessSetConVar( NET_SetConVar *msg )
 	VPROF( "ProcessSetConVar" );
 
 	// Never process on local client, since the ConVar is directly linked here
-	if ( m_NetChannel->IsLoopback() )
+	if ( m_NetChannel && m_NetChannel->IsLoopback() )
 		return true;
 
-	for ( int i=0; i<msg->m_ConVars.Count(); i++ )
+	for ( int i = 0; i < msg->m_ConVars.Count(); i++ )
 	{
-		const char *name = msg->m_ConVars[i].name;
-		const char *value = msg->m_ConVars[i].value;
+		NetMessageCvar_t &entry = msg->m_ConVars[i];
+		if ( !memchr( entry.name, '\0', sizeof( entry.name ) ) || !memchr( entry.value, '\0', sizeof( entry.value ) ) )
+		{
+			Warning( "NET_SetConVar (client): Blocked entry with missing null terminator\n" );
+			return false;
+		}
+	}
+
+	for ( int i = 0; i < msg->m_ConVars.Count(); i++ )
+	{
+		NetMessageCvar_t &entry = msg->m_ConVars[i];
+		const char *name = entry.name;
+		const char *value = entry.value;
 
 		// De-constify
 		ConVarRef var( name );
@@ -1568,14 +1584,19 @@ bool CBaseClientState::ProcessSetConVar( NET_SetConVar *msg )
 		{
 			ConMsg( "SetConVar: No such cvar ( %s set to %s), skipping\n",
 				name, value );
-			continue; 
+			continue;
 		}
+
+		// Force name to match canonical cvar case
+		Q_strncpy( entry.name, var.GetName(), sizeof( entry.name ) );
 
 		// Make sure server is only setting replicated game ConVars
 		if ( !var.IsFlagSet( FCVAR_REPLICATED ) )
 		{
 			ConMsg( "SetConVar: Can't set server cvar %s to %s, not marked as FCVAR_REPLICATED on client\n",
 				name, value );
+			Q_memset( entry.name, 0, sizeof( entry.name ) );
+			Q_memset( entry.value, 0, sizeof( entry.value ) );
 			continue;
 		}
 

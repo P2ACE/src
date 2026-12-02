@@ -36,6 +36,7 @@
 extern IServerGameDLL	*serverGameDLL;
 
 ConVar net_megasnapshot( "net_megasnapshot", "1" );
+static ConVar sv_quota_stringcmdspersecond( "sv_quota_stringcmdspersecond", "60", FCVAR_RELEASE, "How many string commands per second clients are allowed to submit, 0 to disallow all string commands, -1 to disable" );
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -64,6 +65,8 @@ CBaseClient::CBaseClient()
 	Q_memset( m_SplitScreenUsers, 0, sizeof( m_SplitScreenUsers ) );
 	m_SplitScreenUsers[ 0 ] = this;
 	m_ClientPlatform = CROSSPLAYPLATFORM_THISPLATFORM;
+	m_flLastStringCmdQuotaStart = -1.0;
+	m_nNumStringCmdsInQuota = 0;
 
 	m_nDebugID = EVENT_DEBUG_ID_INIT;
 }
@@ -287,6 +290,8 @@ void CBaseClient::Clear()
 	m_nLoadingProgress = 0;
 	m_bFullyAuthenticated = false;
 	m_ClientPlatform = CROSSPLAYPLATFORM_THISPLATFORM;
+	m_flLastStringCmdQuotaStart = -1.0;
+	m_nNumStringCmdsInQuota = 0;
 
 	Q_memset( m_nCustomFiles, 0, sizeof(m_nCustomFiles) );
 }
@@ -856,18 +861,79 @@ bool CBaseClient::ProcessTick( NET_Tick *msg )
 	return UpdateAcknowledgedFramecount( msg->m_nTick );
 }
 
+bool CBaseClient::CheckStringCommandLimits( void )
+{
+	int nQuota = sv_quota_stringcmdspersecond.GetInt();
+	if ( nQuota < 0 )
+		return true;
+
+	INetChannel *pNetChan = m_NetChannel ? m_NetChannel : ( m_pAttachedTo ? m_pAttachedTo->m_NetChannel : NULL );
+	if ( m_bFakePlayer || !pNetChan || pNetChan->IsLoopback() || ( !sv.IsDedicated() && pNetChan->GetRemoteAddress().IsLocalhost() ) )
+		return true;
+
+	double flNow = Plat_FloatTime();
+	if ( m_flLastStringCmdQuotaStart < 0.0 || ( flNow - m_flLastStringCmdQuotaStart ) >= 1.0 )
+	{
+		m_flLastStringCmdQuotaStart = flNow;
+		m_nNumStringCmdsInQuota = 0;
+	}
+
+	m_nNumStringCmdsInQuota++;
+	if ( m_nNumStringCmdsInQuota > nQuota )
+	{
+		return false;
+	}
+
+	return true;
+}
+
 bool CBaseClient::ProcessStringCmd( NET_StringCmd *msg )
 {
+	if ( !CheckStringCommandLimits() )
+	{
+		Disconnect( "Sent too many stringcmd commands" );
+		return false;
+	}
+
 	ExecuteStringCommand( msg->m_szCommand );
 	return true;
 }
 
 void CBaseClient::ApplyConVars( CUtlVector< NetMessageCvar_t > &list )
 {
-	for ( int i = 0; i< list.Count(); ++i )
+	if ( !m_ConVars )
+		return;
+
+	const int MAX_CLIENT_STORED_CONVARS = 128;
+	int nStoredCount = 0;
+	for ( KeyValues *pSub = m_ConVars->GetFirstSubKey(); pSub != NULL; pSub = pSub->GetNextKey() )
+	{
+		++nStoredCount;
+	}
+
+	bool bWarnedLimit = false;
+	for ( int i = 0; i < list.Count(); ++i )
 	{
 		const char *name = list[i].name;
 		const char *value = list[i].value;
+		if ( !name[0] || strchr( name, '/' ) )
+			continue;
+
+		if ( !m_ConVars->FindKey( name ) )
+		{
+			if ( nStoredCount >= MAX_CLIENT_STORED_CONVARS )
+			{
+				if ( !bWarnedLimit )
+				{
+					Warning( "NET_SetConVar (server): Client %s exceeded max stored convars (%d), ignoring new cvar \"%s\"\n",
+						m_NetChannel ? m_NetChannel->GetAddress() : "unknown", MAX_CLIENT_STORED_CONVARS, name );
+					bWarnedLimit = true;
+				}
+				continue;
+			}
+			++nStoredCount;
+		}
+
 		m_ConVars->SetString( name, value );
 	}
 
@@ -876,6 +942,25 @@ void CBaseClient::ApplyConVars( CUtlVector< NetMessageCvar_t > &list )
 
 bool CBaseClient::ProcessSetConVar( NET_SetConVar *msg )
 {
+	int nCount = msg->m_ConVars.Count();
+	if ( nCount < 1 )
+	{
+		Warning( "NET_SetConVar (server): Blocked empty m_ConVars from %s\n",
+			m_NetChannel ? m_NetChannel->GetAddress() : "unknown" );
+		return false;
+	}
+
+	for ( int i = 0; i < nCount; ++i )
+	{
+		const NetMessageCvar_t &entry = msg->m_ConVars[i];
+		if ( !memchr( entry.name, '\0', sizeof( entry.name ) ) || !memchr( entry.value, '\0', sizeof( entry.value ) ) )
+		{
+			Warning( "NET_SetConVar (server): Blocked entry with missing null terminator from %s\n",
+				m_NetChannel ? m_NetChannel->GetAddress() : "unknown" );
+			return false;
+		}
+	}
+
 	ApplyConVars( msg->m_ConVars );
 	return true;
 }
@@ -1583,7 +1668,13 @@ const char *CBaseClient::GetNetworkIDString() const
 		return "BOT";
 	}
 
-	if ( m_ConVars )
+#if defined( _X360 )
+    if ( m_ConVars )
+#elif defined( SERVER_XLSP )
+    if ( NET_IsDedicatedForXbox() && m_ConVars )
+#else
+    if ( 0 )
+#endif
 	{
 		const char * value = m_ConVars->GetString( "networkid_force", "" );
 		if ( value && *value )
@@ -1596,7 +1687,19 @@ const char *CBaseClient::GetNetworkIDString() const
 uint64 CBaseClient::GetClientXuid() const
 {
 	// For 2nd SS player IsFakeClient() == true, so need to short-circuit it straight into forced network_id -- Vitaliy
-	const char * value = m_ConVars ? m_ConVars->GetString( "networkid_force", NULL ) : NULL;
+	const char * value = NULL;
+
+#if defined( _X360 )
+    if ( m_ConVars )
+#elif defined( SERVER_XLSP )
+    if ( NET_IsDedicatedForXbox() && m_ConVars )
+#else
+    if ( 0 )
+#endif
+	{
+		value = m_ConVars->GetString( "networkid_force", "" );
+	}
+
 	if ( value && *value && strlen( value ) > 10 )
 		return ( uint64( strtoul( value, NULL, 16 ) ) << 32 ) | uint64( strtoul( value + 9, NULL, 16 ) );
 

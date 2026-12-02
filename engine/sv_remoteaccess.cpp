@@ -255,30 +255,36 @@ void CServerRemoteAccess::WriteDataRequest( CRConServer *pNetworkListener, ra_li
 
 			case SERVERDATA_TAKE_SCREENSHOT:
 #ifndef DEDICATED
-				m_nScreenshotListener = listener;
-				CL_TakeJpeg( );
+				if ( IsAuthenticated( listener ) )
+				{
+					m_nScreenshotListener = listener;
+					CL_TakeJpeg( );
+				}
 #endif
 				break;
 
 			case SERVERDATA_SEND_CONSOLE_LOG:
 				{
 #ifndef DEDICATED
-					const char *pLogFile = GetConsoleLogFilename();
-					CUtlBuffer buf( 1024, 0, CUtlBuffer::TEXT_BUFFER );
-					if ( g_pFullFileSystem->ReadFile( pLogFile, "GAME", buf ) )
+					if ( IsAuthenticated( listener ) )
 					{
-						HZIP hZip = CreateZipZ( 0, 1024 * 1024, ZIP_MEMORY );
-						void *pMem;
-						unsigned long nLen;
-						ZipAdd( hZip, "console.log", buf.Base(), buf.TellMaxPut(), ZIP_MEMORY );
-						ZipGetMemory( hZip, &pMem, &nLen );
-						SendResponseToClient( listener, SERVERDATA_CONSOLE_LOG_RESPONSE, pMem, nLen );
-						CloseZip( hZip );
-					}
-					else
-					{
-						LogCommand( listener, "Failed to read console log!\n" );
-						RespondString( listener, requestID, "Failed to read console log!\n" );
+						const char *pLogFile = GetConsoleLogFilename();
+						CUtlBuffer buf( 1024, 0, CUtlBuffer::TEXT_BUFFER );
+						if ( g_pFullFileSystem->ReadFile( pLogFile, "GAME", buf ) )
+						{
+							HZIP hZip = CreateZipZ( 0, 1024 * 1024, ZIP_MEMORY );
+							void *pMem;
+							unsigned long nLen;
+							ZipAdd( hZip, "console.log", buf.Base(), buf.TellMaxPut(), ZIP_MEMORY );
+							ZipGetMemory( hZip, &pMem, &nLen );
+							SendResponseToClient( listener, SERVERDATA_CONSOLE_LOG_RESPONSE, pMem, nLen );
+							CloseZip( hZip );
+						}
+						else
+						{
+							LogCommand( listener, "Failed to read console log!\n" );
+							RespondString( listener, requestID, "Failed to read console log!\n" );
+						}
 					}
 #endif
 				}

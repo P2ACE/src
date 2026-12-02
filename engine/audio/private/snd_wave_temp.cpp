@@ -135,7 +135,7 @@ CON_COMMAND( movie_fixwave, "Fixup corrupted .wav file if engine crashed during 
 		return;
 	}
 
-	char tmpfilename[256];
+	char tmpfilename[MAX_OSPATH];
 	Q_StripExtension( wavname, tmpfilename, sizeof( tmpfilename ) );
 	Q_strncat( tmpfilename, "_fixed", sizeof( tmpfilename ), COPY_ALL_CHARACTERS );
 	Q_DefaultExtension( tmpfilename, ".wav", sizeof( tmpfilename ) );

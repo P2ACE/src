@@ -322,31 +322,38 @@ unsigned int CLZSS::SafeUncompress( unsigned char *pInput, unsigned char *pOutpu
 		{
 			int position = *pInput++ << LZSS_LOOKSHIFT;
 			position |= ( *pInput >> LZSS_LOOKSHIFT );
+			position += 1;
 			int count = ( *pInput++ & 0x0F ) + 1;
 			if ( count == 1 ) 
 			{
 				break;
 			}
-			unsigned char *pSource = pOutput - position - 1;
 
-			if ( totalBytes + count > unBufSize )
+			// Ensure reference chunk exists entirely within our buffer
+			if ( position > totalBytes )
 			{
 				return 0;
 			}
 
+			totalBytes += count;
+			if ( totalBytes > unBufSize )
+			{
+				return 0;
+			}
+			
+			unsigned char *pSource = pOutput - position;
 			for ( int i=0; i<count; i++ )
 			{
 				*pOutput++ = *pSource++;
 			}
-			totalBytes += count;
 		} 
 		else 
 		{
-			if ( totalBytes + 1 > unBufSize )
+			totalBytes++;
+			if ( totalBytes > unBufSize )
 				return 0;
 
 			*pOutput++ = *pInput++;
-			totalBytes++;
 		}
 		cmdByte = cmdByte >> 1;
 	}

@@ -1072,6 +1072,19 @@ public:
 	FORCEINLINE int ReadWord( void );
 	FORCEINLINE float ReadFloat( void );
 	void ReadBits(void *pOut, int nBits);
+	// Read a list of bits in, but don't overrun the destination buffer.
+    // Returns the number of bits read into the buffer. The remaining
+    // bits are skipped over.
+    int             ReadBitsClamped_ptr(void *pOut, size_t outSizeBytes, size_t nBits);
+    // Helper 'safe' template function that infers the size of the destination
+    // array. This version of the function should be preferred.
+    // Usage: char databuffer[100];
+    //        ReadBitsClamped( dataBuffer, msg->m_nLength );
+    template <typename T, size_t N>
+    int             ReadBitsClamped( T (&pOut)[N], size_t nBits )
+    {
+        return ReadBitsClamped_ptr( pOut, N * sizeof(T), nBits );
+    }
 
 	// Returns false if bufLen isn't large enough to hold the
 	// string in the buffer.

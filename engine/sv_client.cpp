@@ -303,7 +303,7 @@ bool CGameClient::ProcessVoiceData( CLC_VoiceData *msg )
 {
 	char voiceDataBuffer[4096];
 
-	msg->m_DataIn.ReadBits( voiceDataBuffer, msg->m_nLength );
+	msg->m_DataIn.ReadBitsClamped( voiceDataBuffer, msg->m_nLength );
 
 	serverGameClients->ClientVoice( edict );
 
@@ -445,7 +445,10 @@ void CGameClient::Connect(const char * szName, int nUserID, INetChannel *pNetCha
 		event->SetString( "name", m_Name );
 		event->SetUint64( "xuid", GetClientXuid() );
 		event->SetString( "networkid", GetNetworkIDString() ); 	
-		event->SetString( "address", m_NetChannel?m_NetChannel->GetAddress():"none" );
+		// Disabled to prevent clients from receiving the remote address of other clients.
+		// A proper solution would be either making a separate event or skipping the
+		// serialization of this field when sending the event to clients, but this will do for now.
+		/*event->SetString( "address", m_NetChannel?m_NetChannel->GetAddress():"none" );*/
 		event->SetInt( "bot", m_bFakePlayer?1:0 );
 		g_GameEventManager.FireEvent( event );
 	}

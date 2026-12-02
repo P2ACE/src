@@ -417,7 +417,7 @@ bool CClientState::ProcessVoiceData( SVC_VoiceData *msg )
 	char chReceived[4096];
 	int nBytes = Bits2Bytes( msg->m_nLength );
 	nBytes = MIN( nBytes, sizeof( chReceived ) );
-	msg->m_DataIn.ReadBits( chReceived, msg->m_nLength );
+	msg->m_DataIn.ReadBitsClamped( chReceived, msg->m_nLength );
 
 #if defined ( _GAMECONSOLE )
 	DWORD dwLength = msg->m_nLength;
@@ -649,7 +649,7 @@ bool CClientState::ProcessUserMessage(SVC_UserMessage *msg)
 	// buffer for incoming user message
 	ALIGN4 byte userdata[ MAX_USER_MSG_DATA ] ALIGN4_POST = { 0 };
 	bf_read userMsg( "UserMessage(read)", userdata, sizeof( userdata ) );
-	msg->m_DataIn.ReadBits( userdata, msg->m_nLength );
+	msg->m_DataIn.ReadBitsClamped( userdata, msg->m_nLength );
 	userMsg.StartReading( userdata, Bits2Bytes( msg->m_nLength ) );
 
 	// dispatch message to client.dll
@@ -678,7 +678,7 @@ bool CClientState::ProcessEntityMessage(SVC_EntityMessage *msg)
 		pMessage->m_msg = *msg;
 	
 		Q_memset( pMessage->m_entityData, 0, sizeof( pMessage->m_entityData ) );
-		msg->m_DataIn.ReadBits( pMessage->m_entityData, msg->m_nLength );
+		msg->m_DataIn.ReadBitsClamped( pMessage->m_entityData, msg->m_nLength );
 	
 		return true;
 	}
@@ -689,7 +689,7 @@ bool CClientState::ProcessEntityMessage(SVC_EntityMessage *msg)
 	// buffer for incoming user message
 	ALIGN4 byte entityData[ MAX_ENTITY_MSG_DATA ] ALIGN4_POST = { 0 };
 	bf_read entMsg( "EntityMessage(read)", entityData, sizeof( entityData ) );
-	msg->m_DataIn.ReadBits( entityData, msg->m_nLength );
+	msg->m_DataIn.ReadBitsClamped( entityData, msg->m_nLength );
 	entMsg.StartReading( entityData, Bits2Bytes( msg->m_nLength ) );
 
 	entity->ReceiveMessage( msg->m_nClassID, entMsg );

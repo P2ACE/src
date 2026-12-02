@@ -794,7 +794,11 @@ void CEngineClient::ClientCmd( const char *szCmdString )
 {
 	// Only let them run commands marked with FCVAR_CLIENTCMD_CAN_EXECUTE.
 	if ( GetBaseLocalClient().m_bRestrictClientCommands )
+	{
+		if ( !Cbuf_HasRoomForExecutionMarkers( 2 ) )
+			return;
 		Cbuf_AddExecutionMarker( Cbuf_GetCurrentPlayer(), eCmdExecutionMarker_Enable_FCVAR_CLIENTCMD_CAN_EXECUTE );
+	}
 	
 	Cbuf_AddText( Cbuf_GetCurrentPlayer(), szCmdString );
 	Cbuf_AddText(Cbuf_GetCurrentPlayer(), "\n");

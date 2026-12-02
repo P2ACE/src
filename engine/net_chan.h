@@ -252,6 +252,7 @@ private:
 	
 	bool	ProcessMessages( bf_read &buf );
 	bool	_ProcessMessages( bf_read &buf );
+	bool	CheckProcessingLimit( double flStartTime, bool &bWarnedThisCall );
 
 	bool	ProcessControlMessage( int cmd, bf_read &buf);
 	bool	SendReliableViaStream( dataFragments_t *data);
@@ -332,6 +333,8 @@ public:
 	float		last_received;		
 	// Time when channel was connected.
 	double      connect_time;       
+	double		m_flProcessingLimitStart;
+	double		m_flProcessingLimitTime;
 
 	// Bandwidth choke
 	// Bytes per second

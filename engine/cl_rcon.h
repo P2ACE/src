@@ -124,6 +124,10 @@ private:
 	int				m_iAuthRequestID;
 	int				m_iReqID;
 	bool			m_bAuthenticated;
+	bool			m_bVProfRequested;
+	bool			m_bScreenshotRequested;
+	bool			m_bConsoleLogRequested;
+	bool			m_bRemoteBugRequested;
 	CUtlBuffer		m_RecvBuffer;
 	CUtlBuffer		m_SendBuffer;
 	CUtlString		m_Password;

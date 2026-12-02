@@ -109,6 +109,7 @@
 #include <unistd.h>
 #endif
 #include <time.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2787,6 +2788,11 @@ LUFILE *lufopen(void *z,unsigned int len,DWORD flags,ZRESULT *err)
 		*err=ZR_ARGS; 
 		return NULL;
 	}
+	if ( flags == ZIP_MEMORY && ( z == NULL || len == 0 ) )
+	{
+		*err = ZR_ARGS;
+		return NULL;
+	}
 	//
 	HANDLE h=0; bool canseek=false; *err=ZR_OK;
 	if (flags==ZIP_HANDLE||flags==ZIP_FILENAME)
@@ -2878,34 +2884,91 @@ long int luftell(LUFILE *stream)
 }
 
 int lufseek(LUFILE *stream, long offset, int whence)
-{ if (stream->is_handle && stream->canseek)
-  { if (whence==SEEK_SET) SetFilePointer(stream->h,stream->initial_offset+offset,0,FILE_BEGIN);
-    else if (whence==SEEK_CUR) SetFilePointer(stream->h,offset,NULL,FILE_CURRENT);
-    else if (whence==SEEK_END) SetFilePointer(stream->h,offset,NULL,FILE_END);
+{
+  if ( stream == NULL )
+    return 19; // EINVAL
+
+  if (stream->is_handle && stream->canseek)
+  {
+    DWORD dwRes = 0;
+    if (whence==SEEK_SET)
+    {
+      if ( offset < 0 )
+        return 19; // EINVAL
+      dwRes = SetFilePointer(stream->h,stream->initial_offset+offset,0,FILE_BEGIN);
+    }
+    else if (whence==SEEK_CUR)
+    {
+      dwRes = SetFilePointer(stream->h,offset,NULL,FILE_CURRENT);
+    }
+    else if (whence==SEEK_END)
+    {
+      dwRes = SetFilePointer(stream->h,offset,NULL,FILE_END);
+    }
     else return 19; // EINVAL
+#ifdef _WIN32
+    if ( dwRes == INVALID_SET_FILE_POINTER && GetLastError() != NO_ERROR )
+      return 19; // EINVAL
+#endif
     return 0;
   }
   else if (stream->is_handle) return 29; // ESPIPE
   else
-  { if (whence==SEEK_SET) stream->pos=offset;
-    else if (whence==SEEK_CUR) stream->pos+=offset;
-    else if (whence==SEEK_END) stream->pos=stream->len+offset;
+  {
+    int64 newpos = 0;
+    if ( whence == SEEK_SET )
+    {
+      if ( offset < 0 )
+        return 19; // EINVAL
+      newpos = (int64)offset;
+    }
+    else if ( whence == SEEK_CUR )
+    {
+      newpos = (int64)stream->pos + (int64)offset;
+    }
+    else if ( whence == SEEK_END )
+    {
+      newpos = (int64)stream->len + (int64)offset;
+    }
+    else
+    {
+      return 19; // EINVAL
+    }
+
+    if ( newpos < 0 || newpos > (int64)stream->len )
+      return 19; // EINVAL
+
+    stream->pos = (unsigned int)newpos;
     return 0;
   }
 }
 
 
 size_t lufread(void *ptr,size_t size,size_t n,LUFILE *stream)
-{ unsigned int toread = (unsigned int)(size*n);
+{
+  if ( ptr == NULL || stream == NULL || size == 0 || n == 0 )
+    return 0;
+
+  uint64 toread64 = (uint64)size * (uint64)n;
+  if ( toread64 > UINT_MAX )
+    return 0;
+
+  unsigned int toread = (unsigned int)toread64;
   if (stream->is_handle)
-  { DWORD red; BOOL res = ReadFile(stream->h,ptr,toread,&red,NULL);
-    if (!res) stream->herr=true;
+  { DWORD red = 0; BOOL res = ReadFile(stream->h,ptr,toread,&red,NULL);
+    if (!res) { stream->herr=true; return 0; }
     return red/size;
   }
-  if (stream->pos+toread > stream->len) toread = stream->len-stream->pos;
-  memcpy(ptr, (char*)stream->buf + stream->pos, toread); DWORD red = toread;
-  stream->pos += red;
-  return red/size;
+  if ( stream->buf == NULL || stream->pos >= stream->len )
+    return 0;
+  unsigned int avail = stream->len - stream->pos;
+  if ( toread > avail )
+    toread = avail;
+  if ( toread == 0 )
+    return 0;
+  memcpy(ptr, (const char*)stream->buf + stream->pos, toread);
+  stream->pos += toread;
+  return toread/size;
 }
 
 
@@ -3157,7 +3220,7 @@ unzFile unzOpenInternal(LUFILE *fin)
   if (unzlocal_getLong(fin,&us.offset_central_dir)!=UNZ_OK) err=UNZ_ERRNO;
   // zipfile comment length
   if (unzlocal_getShort(fin,&us.gi.size_comment)!=UNZ_OK) err=UNZ_ERRNO;
-  if ((central_pos+fin->initial_offset<us.offset_central_dir+us.size_central_dir) && (err==UNZ_OK)) err=UNZ_BADZIPFILE;
+  if ( ( (uint64)central_pos + (uint64)fin->initial_offset < (uint64)us.offset_central_dir + (uint64)us.size_central_dir ) && ( err == UNZ_OK ) ) err = UNZ_BADZIPFILE;
   if (err!=UNZ_OK) {lufclose(fin);return NULL;}
 
   us.file=fin;
@@ -3249,7 +3312,8 @@ int unzlocal_GetCurrentFileInfoInternal (unzFile file, unz_file_info *pfile_info
 	if (file==NULL)
 		return UNZ_PARAMERROR;
 	s=(unz_s*)file;
-	if (lufseek(s->file,s->pos_in_central_dir+s->byte_before_the_zipfile,SEEK_SET)!=0)
+	uint64 uCentralPos = (uint64)s->pos_in_central_dir + (uint64)s->byte_before_the_zipfile;
+	if ( uCentralPos > (uint64)LONG_MAX || lufseek(s->file,(long)uCentralPos,SEEK_SET)!=0 )
 		err=UNZ_ERRNO;
 
 
@@ -3308,7 +3372,7 @@ int unzlocal_GetCurrentFileInfoInternal (unzFile file, unz_file_info *pfile_info
 		err=UNZ_ERRNO;
 
 	lSeek+=file_info.size_filename;
-	if ((err==UNZ_OK) && (szFileName!=NULL))
+	if ((err==UNZ_OK) && (szFileName!=NULL) && (fileNameBufferSize>0))
 	{
 		uLong uSizeRead ;
 		if (file_info.size_filename<fileNameBufferSize)
@@ -3317,9 +3381,12 @@ int unzlocal_GetCurrentFileInfoInternal (unzFile file, unz_file_info *pfile_info
 			uSizeRead = file_info.size_filename;
 		}
 		else
-			uSizeRead = fileNameBufferSize;
+		{
+			uSizeRead = fileNameBufferSize - 1;
+			*(szFileName+uSizeRead)='\0';
+		}
 
-		if ((file_info.size_filename>0) && (fileNameBufferSize>0))
+		if (uSizeRead>0)
 			if (lufread(szFileName,(uInt)uSizeRead,1,s->file)!=1)
 				err=UNZ_ERRNO;
 		lSeek -= uSizeRead;
@@ -3348,7 +3415,7 @@ int unzlocal_GetCurrentFileInfoInternal (unzFile file, unz_file_info *pfile_info
 		lSeek+=file_info.size_file_extra;
 
 
-	if ((err==UNZ_OK) && (szComment!=NULL))
+	if ((err==UNZ_OK) && (szComment!=NULL) && (commentBufferSize>0))
 	{
 		uLong uSizeRead ;
 		if (file_info.size_file_comment<commentBufferSize)
@@ -3357,14 +3424,17 @@ int unzlocal_GetCurrentFileInfoInternal (unzFile file, unz_file_info *pfile_info
 			uSizeRead = file_info.size_file_comment;
 		}
 		else
-			uSizeRead = commentBufferSize;
+		{
+			uSizeRead = commentBufferSize - 1;
+			*(szComment+uSizeRead)='\0';
+		}
 
 		if (lSeek!=0)
 			if (lufseek(s->file,lSeek,SEEK_CUR)==0)
 				{} // unused lSeek=0;
 			else
 				err=UNZ_ERRNO;
-		if ((file_info.size_file_comment>0) && (commentBufferSize>0))
+		if (uSizeRead>0)
 			if (lufread(szComment,(uInt)uSizeRead,1,s->file)!=1)
 				err=UNZ_ERRNO;
 		//unused lSeek+=file_info.size_file_comment - uSizeRead;
@@ -3451,7 +3521,7 @@ int unzLocateFile (unzFile file, const TCHAR *szFileName, int iCaseSensitivity)
 	uLong num_fileSaved;
 	uLong pos_in_central_dirSaved;
 
-	if (file==NULL)
+	if (file==NULL || szFileName==NULL)
 		return UNZ_PARAMERROR;
 
     if (_tcslen(szFileName)>=UNZ_MAXFILENAMEINZIP)
@@ -3462,7 +3532,8 @@ int unzLocateFile (unzFile file, const TCHAR *szFileName, int iCaseSensitivity)
 #ifdef _UNICODE
 	GetAnsiFileName(szFileName, szFileNameA, MAX_PATH-1);
 #else
-	strcpy(szFileNameA, szFileName);
+	strncpy(szFileNameA, szFileName, sizeof(szFileNameA) - 1);
+	szFileNameA[sizeof(szFileNameA) - 1] = '\0';
 #endif
 
 	s=(unz_s*)file;
@@ -3477,9 +3548,15 @@ int unzLocateFile (unzFile file, const TCHAR *szFileName, int iCaseSensitivity)
 	while (err == UNZ_OK)
 	{
 		char szCurrentFileName[UNZ_MAXFILENAMEINZIP+1];
-		unzGetCurrentFileInfo(file,NULL,
-								szCurrentFileName,sizeof(szCurrentFileName)-1,
-								NULL,0,NULL,0);
+		szCurrentFileName[0] = '\0';
+		if ( unzGetCurrentFileInfo(file,NULL,
+								szCurrentFileName,sizeof(szCurrentFileName),
+								NULL,0,NULL,0) != UNZ_OK )
+		{
+			err = UNZ_ERRNO;
+			break;
+		}
+		szCurrentFileName[UNZ_MAXFILENAMEINZIP] = '\0';
 		if (unzStringFileNameCompare(szCurrentFileName,szFileNameA,iCaseSensitivity)==0)
 			return UNZ_OK;
 		err = unzGoToNextFile(file);
@@ -3508,7 +3585,11 @@ int unzlocal_CheckCurrentFileCoherencyHeader (unz_s *s,uInt *piSizeVar,
 	*poffset_local_extrafield = 0;
 	*psize_local_extrafield = 0;
 
-	if (lufseek(s->file,s->cur_file_info_internal.offset_curfile + s->byte_before_the_zipfile,SEEK_SET)!=0)
+	uint64 uLocalHdrPos = (uint64)s->cur_file_info_internal.offset_curfile + (uint64)s->byte_before_the_zipfile;
+	if ( uLocalHdrPos > (uint64)LONG_MAX )
+		return UNZ_BADZIPFILE;
+
+	if (lufseek(s->file,(long)uLocalHdrPos,SEEK_SET)!=0)
 		return UNZ_ERRNO;
 
 
@@ -3565,8 +3646,11 @@ int unzlocal_CheckCurrentFileCoherencyHeader (unz_s *s,uInt *piSizeVar,
 
 	if (unzlocal_getShort(s->file,&size_extra_field) != UNZ_OK)
 		err=UNZ_ERRNO;
-	*poffset_local_extrafield= s->cur_file_info_internal.offset_curfile +
-									SIZEZIPLOCALHEADER + size_filename;
+	uint64 uExtraOff = uLocalHdrPos + SIZEZIPLOCALHEADER + size_filename;
+	if ( uExtraOff > (uint64)LONG_MAX )
+		err = UNZ_BADZIPFILE;
+	else
+		*poffset_local_extrafield = (uLong)uExtraOff;
 	*psize_local_extrafield = (uInt)size_extra_field;
 
 	*piSizeVar += (uInt)size_extra_field;
@@ -3643,6 +3727,12 @@ int unzOpenCurrentFile (unzFile file)
           err=inflateInit2(&pfile_in_zip_read_info->stream);
 	  if (err == Z_OK)
 	    pfile_in_zip_read_info->stream_initialised=1;
+	  else
+	  {
+	    zfree(pfile_in_zip_read_info->read_buffer);
+	    zfree(pfile_in_zip_read_info);
+	    return UNZ_INTERNALERROR;
+	  }
         // windowBits is passed < 0 to tell that there is no zlib header.
         // Note that in this case inflate *requires* an extra "dummy" byte
         // after the compressed stream in order to complete decompression and
@@ -3656,9 +3746,16 @@ int unzOpenCurrentFile (unzFile file)
             s->cur_file_info.uncompressed_size ;
 
 
-	pfile_in_zip_read_info->pos_in_zipfile =
-            s->cur_file_info_internal.offset_curfile + SIZEZIPLOCALHEADER +
-			  iSizeVar;
+	uint64 uPosInZip = (uint64)s->cur_file_info_internal.offset_curfile + SIZEZIPLOCALHEADER + iSizeVar;
+	if ( uPosInZip + (uint64)s->byte_before_the_zipfile > (uint64)LONG_MAX )
+	{
+		if ( pfile_in_zip_read_info->stream_initialised )
+			inflateEnd( &pfile_in_zip_read_info->stream );
+		zfree( pfile_in_zip_read_info->read_buffer );
+		zfree( pfile_in_zip_read_info );
+		return UNZ_BADZIPFILE;
+	}
+	pfile_in_zip_read_info->pos_in_zipfile = (uLong)uPosInZip;
 
 	pfile_in_zip_read_info->stream.avail_in = (uInt)0;
 
@@ -3699,7 +3796,9 @@ int unzReadCurrentFile  (unzFile file, voidp buf, unsigned len)
     { uInt uReadThis = UNZ_BUFSIZE;
       if (pfile_in_zip_read_info->rest_read_compressed<uReadThis) uReadThis = (uInt)pfile_in_zip_read_info->rest_read_compressed;
       if (uReadThis == 0) return UNZ_EOF;
-      if (lufseek(pfile_in_zip_read_info->file, pfile_in_zip_read_info->pos_in_zipfile + pfile_in_zip_read_info->byte_before_the_zipfile,SEEK_SET)!=0) return UNZ_ERRNO;
+      uint64 uFilePos = (uint64)pfile_in_zip_read_info->pos_in_zipfile + (uint64)pfile_in_zip_read_info->byte_before_the_zipfile;
+      if ( uFilePos > (uint64)LONG_MAX ) return UNZ_ERRNO;
+      if (lufseek(pfile_in_zip_read_info->file, (long)uFilePos,SEEK_SET)!=0) return UNZ_ERRNO;
       if (lufread(pfile_in_zip_read_info->read_buffer,uReadThis,1,pfile_in_zip_read_info->file)!=1) return UNZ_ERRNO;
       pfile_in_zip_read_info->pos_in_zipfile += uReadThis;
       pfile_in_zip_read_info->rest_read_compressed-=uReadThis;
@@ -3823,10 +3922,14 @@ int unzGetLocalExtrafield (unzFile file,voidp buf,unsigned len)
 	if (read_now==0)
 		return 0;
 
-	if (lufseek(pfile_in_zip_read_info->file, pfile_in_zip_read_info->offset_local_extrafield +  pfile_in_zip_read_info->pos_local_extrafield,SEEK_SET)!=0)
+	uint64 uExtraPos = (uint64)pfile_in_zip_read_info->offset_local_extrafield + (uint64)pfile_in_zip_read_info->pos_local_extrafield;
+	if ( uExtraPos > (uint64)LONG_MAX )
 		return UNZ_ERRNO;
 
-	if (lufread(buf,(uInt)size_to_read,1,pfile_in_zip_read_info->file)!=1)
+	if (lufseek(pfile_in_zip_read_info->file, (long)uExtraPos,SEEK_SET)!=0)
+		return UNZ_ERRNO;
+
+	if (lufread(buf,(uInt)read_now,1,pfile_in_zip_read_info->file)!=1)
 		return UNZ_ERRNO;
 
 	return (int)read_now;
@@ -3905,7 +4008,12 @@ int unzCloseCurrentFile (unzFile file);
 
 #ifdef _WIN32
 FILETIME timet2filetime(const time_t timer)
-{ struct tm *tm = gmtime(&timer);
+{
+  FILETIME ft;
+  memset( &ft, 0, sizeof( ft ) );
+  struct tm *tm = gmtime(&timer);
+  if ( !tm )
+    return ft;
   SYSTEMTIME st;
   st.wYear = (WORD)(tm->tm_year+1900);
   st.wMonth = (WORD)(tm->tm_mon+1);
@@ -3914,7 +4022,6 @@ FILETIME timet2filetime(const time_t timer)
   st.wMinute = (WORD)(tm->tm_min);
   st.wSecond = (WORD)(tm->tm_sec);
   st.wMilliseconds=0;
-  FILETIME ft;
   SystemTimeToFileTime(&st,&ft);
   return ft;
 }
@@ -3961,7 +4068,7 @@ ZRESULT TUnzip::Open(void *z,unsigned int len,DWORD flags)
 }
 
 ZRESULT TUnzip::Get(int index,ZIPENTRY *ze)
-{ if (index<-1 || index>=(int)uf->gi.number_entry) 
+{ if ( uf == NULL || ze == NULL || index<-1 || index>=(int)uf->gi.number_entry ) 
 	return ZR_ARGS;
   if (currentfile!=-1) 
 	  unzCloseCurrentFile(uf); 
@@ -3978,23 +4085,39 @@ ZRESULT TUnzip::Get(int index,ZIPENTRY *ze)
     ze->unc_size=0;
     return ZR_OK;
   }
-  if (index<(int)uf->num_file) unzGoToFirstFile(uf);
-  while ((int)uf->num_file<index) unzGoToNextFile(uf);
+  if (index<(int)uf->num_file)
+  {
+    if ( unzGoToFirstFile(uf) != UNZ_OK )
+      return ZR_CORRUPT;
+  }
+  while ((int)uf->num_file<index)
+  {
+    if ( unzGoToNextFile(uf) != UNZ_OK )
+      return ZR_CORRUPT;
+  }
   unz_file_info ufi; 
   char fn[MAX_PATH];
-  unzGetCurrentFileInfo(uf,&ufi,fn,MAX_PATH,NULL,0,NULL,0);
+  fn[0] = '\0';
+  if ( unzGetCurrentFileInfo(uf,&ufi,fn,sizeof(fn),NULL,0,NULL,0) != UNZ_OK )
+    return ZR_CORRUPT;
+  fn[MAX_PATH - 1] = '\0';
 
   // now get the extra header. We do this ourselves, instead of
   // calling unzOpenCurrentFile &c., to avoid allocating more than necessary.
-  unsigned int extralen,iSizeVar; unsigned long offset;
+  unsigned int extralen = 0, iSizeVar = 0; unsigned long offset = 0;
   int res = unzlocal_CheckCurrentFileCoherencyHeader(uf,&iSizeVar,&offset,&extralen);
   if (res!=UNZ_OK) return ZR_CORRUPT;
-  if (lufseek(uf->file,offset,SEEK_SET)!=0) return ZR_READ;
-  char *extra = new char[extralen];
-  if (lufread(extra,1,(uInt)extralen,uf->file)!=extralen) {delete[] extra; return ZR_READ;}
+  char *extra = NULL;
+  if ( extralen > 0 )
+  {
+    if (lufseek(uf->file,(long)offset,SEEK_SET)!=0) return ZR_READ;
+    extra = new char[extralen];
+    if (lufread(extra,1,(uInt)extralen,uf->file)!=extralen) {delete[] extra; return ZR_READ;}
+  }
   //
   ze->index=uf->num_file;
-  strcpy(ze->name,fn);
+  strncpy(ze->name,fn,sizeof(ze->name) - 1);
+  ze->name[sizeof(ze->name) - 1] = '\0';
   // zip has an 'attribute' 32bit value. Its lower half is windows stuff
   // its upper half is standard unix attr.
   unsigned long a = ufi.external_fa;
@@ -4031,17 +4154,21 @@ ZRESULT TUnzip::Get(int index,ZIPENTRY *ze)
   // the zip will always have at least that dostime. But if it also has
   // an extra header, then we'll instead get the info from that.
   unsigned int epos=0;
-  while (epos+4<extralen)
+  while (extra != NULL && extralen >= 4 && epos <= extralen - 4)
   { char etype[3]; etype[0]=extra[epos+0]; etype[1]=extra[epos+1]; etype[2]=0;
-    int size = extra[epos+2];
-    if (strcmp(etype,"UT")!=0) {epos += 4+size; continue;}
-    int flags = extra[epos+4];
+    unsigned int size = (unsigned int)(unsigned char)extra[epos+2] | ((unsigned int)(unsigned char)extra[epos+3] << 8);
+    if ( size > extralen - epos - 4 ) break;
+    unsigned int blockEnd = epos + 4 + size;
+    if (strcmp(etype,"UT")!=0) {epos = blockEnd; continue;}
+    if ( epos + 5 > blockEnd ) break;
+    unsigned char flags = (unsigned char)extra[epos+4];
     bool hasmtime = (flags&1)!=0;
     bool hasatime = (flags&2)!=0;
     bool hasctime = (flags&4)!=0;
     epos+=5;
-    if (hasmtime)
-    { time_t mtime = *(time_t*)(extra+epos); epos+=4;
+    if (hasmtime && epos + 4 <= blockEnd)
+    { uint32 rawtime = 0; memcpy( &rawtime, extra + epos, sizeof( rawtime ) ); epos+=4;
+      time_t mtime = (time_t)rawtime;
 #ifdef _WIN32
       ze->mtime = timet2filetime(mtime);
 #elif defined( _PS3 )
@@ -4050,8 +4177,9 @@ ZRESULT TUnzip::Get(int index,ZIPENTRY *ze)
 	  ze->mtime = mtime;
 #endif
     }
-    if (hasatime)
-    { time_t atime = *(time_t*)(extra+epos); epos+=4;
+    if (hasatime && epos + 4 <= blockEnd)
+    { uint32 rawtime = 0; memcpy( &rawtime, extra + epos, sizeof( rawtime ) ); epos+=4;
+      time_t atime = (time_t)rawtime;
 #ifdef _WIN32
       ze->atime = timet2filetime(atime);
 #elif defined( _PS3 )
@@ -4060,8 +4188,9 @@ ZRESULT TUnzip::Get(int index,ZIPENTRY *ze)
 	  ze->atime = atime;
 #endif
     }
-    if (hasctime)
-    { time_t ctime = *(time_t*)(extra+epos); 
+    if (hasctime && epos + 4 <= blockEnd)
+    { uint32 rawtime = 0; memcpy( &rawtime, extra + epos, sizeof( rawtime ) ); epos+=4;
+      time_t ctime = (time_t)rawtime;
 #ifdef _WIN32
       ze->ctime = timet2filetime(ctime);
 #elif defined( _PS3 )
@@ -4107,12 +4236,17 @@ ZRESULT TUnzip::Find(const TCHAR *name, bool ic, int *index, ZIPENTRY *ze)
 
 void EnsureDirectory(const TCHAR *rootdir, const TCHAR *dir)
 { 
-	if (dir==NULL || dir[0] == _T('\0')) 
+	if (rootdir==NULL || dir==NULL || dir[0] == _T('\0')) 
 		return;
 	
+	size_t nRootLen = _tcslen( rootdir );
+	size_t nDirLen = _tcslen( dir );
+	if ( nRootLen + nDirLen >= MAX_PATH )
+		return;
+
 	TCHAR cd[MAX_PATH]; 
-	_tcscpy(cd,rootdir);
-	_tcscat(cd,dir);
+	memcpy( cd, rootdir, nRootLen * sizeof( TCHAR ) );
+	memcpy( cd + nRootLen, dir, ( nDirLen + 1 ) * sizeof( TCHAR ) );
 	for ( unsigned int iCD = 0; iCD < _tcslen( cd ); iCD++ )
 	{
 		if ( cd[ iCD ] == _T( '/' ) ||  cd[ iCD ] == _T( '\\' ) )
@@ -4127,7 +4261,7 @@ void EnsureDirectory(const TCHAR *rootdir, const TCHAR *dir)
 
 ZRESULT TUnzip::Unzip(int index,void *dst,unsigned int len,DWORD flags)
 { 
-	if (flags!=ZIP_MEMORY && flags!=ZIP_FILENAME && flags!=ZIP_HANDLE) 
+	if (uf==NULL || (flags!=ZIP_MEMORY && flags!=ZIP_FILENAME && flags!=ZIP_HANDLE)) 
 		return ZR_ARGS;
 	if (flags==ZIP_MEMORY)
 	{ 
@@ -4136,13 +4270,20 @@ ZRESULT TUnzip::Unzip(int index,void *dst,unsigned int len,DWORD flags)
 			if (currentfile!=-1) 
 				unzCloseCurrentFile(uf); 
 			currentfile=-1;
-			if (index>=(int)uf->gi.number_entry) 
+			if (index < 0 || index>=(int)uf->gi.number_entry) 
 				return ZR_ARGS;
 			if (index<(int)uf->num_file) 
-				unzGoToFirstFile(uf);
+			{
+				if ( unzGoToFirstFile(uf) != UNZ_OK )
+					return ZR_CORRUPT;
+			}
 			while ((int)uf->num_file<index) 
-				unzGoToNextFile(uf);
-			unzOpenCurrentFile(uf); 
+			{
+				if ( unzGoToNextFile(uf) != UNZ_OK )
+					return ZR_CORRUPT;
+			}
+			if ( unzOpenCurrentFile(uf) != UNZ_OK )
+				return ZR_CORRUPT;
 			currentfile=index;
 		}
 		int res = unzReadCurrentFile(uf,dst,len);
@@ -4160,14 +4301,22 @@ ZRESULT TUnzip::Unzip(int index,void *dst,unsigned int len,DWORD flags)
 	if (currentfile!=-1) 
 		unzCloseCurrentFile(uf); 
 	currentfile=-1;
-	if (index >= (int)uf->gi.number_entry) 
+	if (index < 0 || index >= (int)uf->gi.number_entry) 
 		return ZR_ARGS;
 	if (index < (int)uf->num_file) 
-		unzGoToFirstFile(uf);
+	{
+		if ( unzGoToFirstFile(uf) != UNZ_OK )
+			return ZR_CORRUPT;
+	}
 	while ((int)uf->num_file<index) 
-		unzGoToNextFile(uf);
+	{
+		if ( unzGoToNextFile(uf) != UNZ_OK )
+			return ZR_CORRUPT;
+	}
 	ZIPENTRY ze; 
-	Get(index,&ze);
+	ZRESULT zres = Get(index,&ze);
+	if ( zres != ZR_OK )
+		return zres;
 
 	// zipentry=directory is handled specially
 	if ((ze.attr & FILE_ATTRIBUTE_DIRECTORY) != 0)
@@ -4177,8 +4326,14 @@ ZRESULT TUnzip::Unzip(int index,void *dst,unsigned int len,DWORD flags)
 #ifdef _UNICODE
 		TCHAR uname[MAX_PATH];
 		GetUnicodeFileName(ze.name, uname, MAX_PATH-1);
+		bool bUnsafe = ( uname[0] == _T('/') || uname[0] == _T('\\') || ( uname[0] != _T('\0') && uname[1] == _T(':') ) || _tcsstr( uname, _T("..") ) != NULL );
+		if ( bUnsafe )
+			return ZR_ARGS;
 		EnsureDirectory(rootdir, uname);
 #else
+		bool bUnsafe = ( ze.name[0] == '/' || ze.name[0] == '\\' || ( ze.name[0] != '\0' && ze.name[1] == ':' ) || strstr( ze.name, ".." ) != NULL );
+		if ( bUnsafe )
+			return ZR_ARGS;
 		EnsureDirectory(rootdir, ze.name);
 #endif
 		return ZR_OK;
@@ -4202,10 +4357,13 @@ ZRESULT TUnzip::Unzip(int index,void *dst,unsigned int len,DWORD flags)
 		// to the caller so they can just unzip straight unto ze.name.
 		if (name != (const TCHAR *)dst)
 		{ 
+			size_t nDirLen = (size_t)( name - (const TCHAR *)dst - 1 );
+			if ( nDirLen >= MAX_PATH )
+				return ZR_ARGS;
 			TCHAR dir[MAX_PATH]; 
-			_tcscpy(dir,(const TCHAR*)dst); 
-			dir[name-(const TCHAR*)dst-1] = _T('\0');
-			bool isabsolute = (dir[0]==_T('/') || dir[0]==_T('\\') || dir[1]==_T(':'));
+			memcpy( dir, (const TCHAR*)dst, nDirLen * sizeof( TCHAR ) );
+			dir[nDirLen] = _T('\0');
+			bool isabsolute = (dir[0]==_T('/') || dir[0]==_T('\\') || (dir[0]!=_T('\0') && dir[1]==_T(':')));
 			isabsolute |= (_tcsstr(dir,_T("../"))!=0) | (_tcsstr(dir,_T("..\\"))!=0);
 			if (!isabsolute) 
 				EnsureDirectory(rootdir,dir);
@@ -4221,7 +4379,12 @@ ZRESULT TUnzip::Unzip(int index,void *dst,unsigned int len,DWORD flags)
 	if (h == INVALID_HANDLE_VALUE)  
 		return ZR_NOFILE;
 	
-	unzOpenCurrentFile(uf);
+	if ( unzOpenCurrentFile(uf) != UNZ_OK )
+	{
+		if (flags!=ZIP_HANDLE)
+			CloseHandle(h);
+		return ZR_CORRUPT;
+	}
 	BYTE buf[16384];  
 	bool haderr=false;
 	

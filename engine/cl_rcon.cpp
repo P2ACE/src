@@ -17,6 +17,7 @@
 #endif
 
 #include <tier0/dbg.h>
+#include "tier0/icommandline.h"
 #include "utlbuffer.h"
 #include "cl_rcon.h"
 #include "vprof_engine.h"
@@ -144,12 +145,34 @@ void CRConVProfExport::ResumeProfile()
 #endif
 }		
 
+static const int MAX_RCON_RECV_PACKET_SIZE = 4 * 1024 * 1024;
+static const int MAX_RCON_RECV_BUFFER_SIZE = 8 * 1024 * 1024;
+static const int MAX_RCON_VPROF_GROUPS = 4096;
+
+static bool IsValidRemoteBugPath( const char *pPath )
+{
+	if ( !pPath || pPath[0] == '\0' )
+		return false;
+
+	if ( V_strstr( pPath, ".." ) != NULL )
+		return false;
+
+	for ( const char *p = pPath; *p != '\0'; ++p )
+	{
+		unsigned char c = (unsigned char)*p;
+		if ( c < 0x20 || c == 0x7f || c == ';' || c == '"' || c == '\'' || c == ' ' || c == '\t' )
+			return false;
+	}
+
+	return true;
+}
+
 void CRConVProfExport::CleanupGroupData()
 {
 	int nCount = m_Info.Count();
 	for ( int i = 0; i < nCount; ++i )
 	{
-		delete m_Info[i].m_pName;
+		delete[] m_Info[i].m_pName;
 	}
 
 	m_Info.RemoveAll();
@@ -157,6 +180,9 @@ void CRConVProfExport::CleanupGroupData()
 
 void CRConVProfExport::OnRemoteGroupData( const void *data, int len )
 {
+	if ( !data || len < 2 * (int)sizeof(int) )
+		return;
+
 	CUtlBuffer buf( data, len, CUtlBuffer::READ_ONLY );
 	int nFirstGroup = buf.GetInt();
 
@@ -164,28 +190,34 @@ void CRConVProfExport::OnRemoteGroupData( const void *data, int len )
 	{
 		CleanupGroupData();
 	}
-	else
+	else if ( nFirstGroup != m_Info.Count() )
 	{
 		Assert( nFirstGroup == m_Info.Count() );
+		return;
 	}
 
 	// NOTE: See WriteRemoteVProfGroupData in vprof_engine.cpp
 	// to see the encoding of this data
 	int nGroupCount = buf.GetInt();
-	int nBase = m_Info.AddMultipleToTail( nGroupCount );
+	if ( nGroupCount <= 0 || nGroupCount > MAX_RCON_VPROF_GROUPS || m_Info.Count() + nGroupCount > MAX_RCON_VPROF_GROUPS )
+		return;
+
 	char temp[1024];
 	for ( int i = 0; i < nGroupCount; ++i )
 	{
-		CExportedBudgetGroupInfo *pInfo = &m_Info[nBase + i];
-
 		unsigned char red, green, blue, alpha;
 		red = buf.GetUnsignedChar( );
 		green = buf.GetUnsignedChar( );
 		blue = buf.GetUnsignedChar( );
 		alpha = buf.GetUnsignedChar( );
+		temp[0] = '\0';
 		buf.GetString( temp, sizeof(temp) );
-		int nLen = Q_strlen( temp );
+		if ( !buf.IsValid() )
+			break;
+		temp[sizeof(temp) - 1] = '\0';
 
+		int nLen = Q_strlen( temp );
+		CExportedBudgetGroupInfo *pInfo = &m_Info[ m_Info.AddToTail() ];
 		pInfo->m_Color.SetColor( red, green, blue, alpha );
 		char *pBuf = new char[ nLen + 1 ];
 		pInfo->m_pName = pBuf;
@@ -196,12 +228,17 @@ void CRConVProfExport::OnRemoteGroupData( const void *data, int len )
 
 void CRConVProfExport::OnRemoteData( const void *data, int len )
 {
+	if ( !data || len <= 0 )
+		return;
+
 	// NOTE: See WriteRemoteVProfData in vprof_engine.cpp
 	// to see the encoding of this data
-	int nCount = len / sizeof(float);
+	int nCount = len / (int)sizeof(float);
+	if ( nCount <= 0 || nCount > IVProfExport::MAX_BUDGETGROUP_TIMES )
+		return;
+
 	Assert( nCount == m_Info.Count() );
 
-	CUtlBuffer buf( data, len, CUtlBuffer::READ_ONLY );
 	m_Times.SetCount( nCount );
 	memcpy( m_Times.Base(), data, nCount * sizeof(float) );
 }
@@ -238,6 +275,10 @@ CON_COMMAND_F( rpt_download_log, "", FCVAR_HIDDEN | FCVAR_DONTRECORD )
 CRConClient::CRConClient() : m_Socket( this )
 {
 	m_bAuthenticated = false;
+	m_bVProfRequested = false;
+	m_bScreenshotRequested = false;
+	m_bConsoleLogRequested = false;
+	m_bRemoteBugRequested = false;
 	m_iAuthRequestID = 1; // must start at 1
 	m_iReqID = 0;
 	m_nScreenShotIndex = 0;
@@ -303,6 +344,10 @@ void CRConClient::OnSocketClosed( SocketHandle_t hSocket, const netadr_t & netAd
 {
 	// reset state
 	m_bAuthenticated = false;
+	m_bVProfRequested = false;
+	m_bScreenshotRequested = false;
+	m_bConsoleLogRequested = false;
+	m_bRemoteBugRequested = false;
 	m_iReqID = 0;
 	m_iAuthRequestID = 1; // must start at 1
 	m_SendBuffer.Purge();
@@ -359,10 +404,15 @@ void CRConClient::CloseListenSocket()
 void CRConClient::SendQueuedData()
 {
 	SocketHandle_t hSocket = GetSocketHandle();
-	while ( m_SendBuffer.TellMaxPut() - m_SendBuffer.TellGet() > sizeof(int) )
+	while ( m_SendBuffer.TellMaxPut() - m_SendBuffer.TellGet() > (int)sizeof(int) )
 	{
-		size_t nSize = *(int*)m_SendBuffer.PeekGet();
-		Assert( nSize >= m_SendBuffer.TellMaxPut() - m_SendBuffer.TellGet() - sizeof( int ) );
+		int nSize = *(int*)m_SendBuffer.PeekGet();
+		if ( nSize < 0 || nSize > m_SendBuffer.TellMaxPut() - m_SendBuffer.TellGet() - (int)sizeof(int) )
+		{
+			Warning( "RCON: invalid queued send packet size (%d), closing connection.\n", nSize );
+			CloseSocket();
+			return;
+		}
 		int ret = send( hSocket, (const char *)m_SendBuffer.PeekGet(), nSize + sizeof( int ), 0 );
 		if ( ret != -1 )
 		{
@@ -379,7 +429,7 @@ void CRConClient::SendQueuedData()
 	}
 
 	int nSizeRemaining = m_SendBuffer.TellMaxPut() - m_SendBuffer.TellGet();
-	if ( nSizeRemaining <= sizeof(int) )
+	if ( nSizeRemaining <= (int)sizeof(int) )
 	{
 		m_SendBuffer.Purge();
 		return;
@@ -401,13 +451,27 @@ void CRConClient::ParseReceivedData()
 {
 	m_RecvBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, 0 );
 
-	int size = m_RecvBuffer.GetInt();
-	while ( size && size <= m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() )
+	int size = 0;
+	if ( m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() >= (int)sizeof(int) )
 	{
-		//DevMsg( "RCON: got packet %i long\n", size );
-		int reqID = m_RecvBuffer.GetInt();
-		int cmdID = m_RecvBuffer.GetInt(); // ignore the cmd id
-		//		DevMsg( "RCON Cmd: <-- %i %i %i\n", reqID, cmdID, readLen );
+		size = m_RecvBuffer.GetInt();
+		if ( size < 2 * (int)sizeof(int) || size > MAX_RCON_RECV_PACKET_SIZE )
+		{
+			Warning( "RCON: invalid packet size (%d), closing connection.\n", size );
+			CloseSocket();
+			return;
+		}
+	}
+
+	while ( size > 0 && size <= m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() )
+	{
+		int nPacketStart = m_RecvBuffer.TellGet();
+		int nPacketEnd = nPacketStart + size;
+
+		// Bound all parsing strictly to the current packet
+		CUtlBuffer packetBuf( m_RecvBuffer.PeekGet(), size, CUtlBuffer::READ_ONLY );
+		int reqID = packetBuf.GetInt();
+		int cmdID = packetBuf.GetInt();
 
 		switch( cmdID )
 		{
@@ -418,66 +482,139 @@ void CRConClient::ParseReceivedData()
 					Msg( "Bad RCON password\n" );
 					m_bAuthenticated = false;
 				}
-				else
+				else if ( reqID == m_iAuthRequestID )
 				{
-					Assert( reqID == m_iAuthRequestID );
 					m_bAuthenticated = true;
 				}
+				else
+				{
+					Warning( "RCON: unexpected auth response ID (%d != %d)\n", reqID, m_iAuthRequestID );
+					m_bAuthenticated = false;
+				}
 				char dummy[2];
-				m_RecvBuffer.GetString( dummy, sizeof(dummy) );
-				m_RecvBuffer.GetString( dummy, sizeof(dummy) );
+				packetBuf.GetString( dummy, sizeof(dummy) );
+				packetBuf.GetString( dummy, sizeof(dummy) );
 			}
 			break;
 
 		case SERVERDATA_SCREENSHOT_RESPONSE:
 			{
-				int nDataSize = m_RecvBuffer.GetInt();
-				SaveRemoteScreenshot( m_RecvBuffer.PeekGet(), nDataSize );
-				m_RecvBuffer.SeekGet( CUtlBuffer::SEEK_CURRENT, nDataSize );
+				if ( !m_bAuthenticated || !m_bScreenshotRequested || m_RemoteFileDir.IsEmpty() )
+				{
+					Warning( "RCON: ignoring unsolicited screenshot response\n" );
+					break;
+				}
+				m_bScreenshotRequested = false;
+				if ( packetBuf.GetBytesRemaining() < (int)sizeof(int) )
+				{
+					Warning( "RCON: truncated screenshot response\n" );
+					break;
+				}
+				int nDataSize = packetBuf.GetInt();
+				if ( nDataSize <= 0 || nDataSize > packetBuf.GetBytesRemaining() )
+				{
+					Warning( "RCON: invalid screenshot response size (%d)\n", nDataSize );
+					break;
+				}
+				SaveRemoteScreenshot( packetBuf.PeekGet(), nDataSize );
 			}
 			break;
 
 		case SERVERDATA_CONSOLE_LOG_RESPONSE:
 			{
-				int nDataSize = m_RecvBuffer.GetInt();
-				SaveRemoteConsoleLog( m_RecvBuffer.PeekGet(), nDataSize );
-				m_RecvBuffer.SeekGet( CUtlBuffer::SEEK_CURRENT, nDataSize );
+				if ( !m_bAuthenticated || !m_bConsoleLogRequested || m_RemoteFileDir.IsEmpty() )
+				{
+					Warning( "RCON: ignoring unsolicited console log response\n" );
+					break;
+				}
+				m_bConsoleLogRequested = false;
+				if ( packetBuf.GetBytesRemaining() < (int)sizeof(int) )
+				{
+					Warning( "RCON: truncated console log response\n" );
+					break;
+				}
+				int nDataSize = packetBuf.GetInt();
+				if ( nDataSize < 0 || nDataSize > packetBuf.GetBytesRemaining() )
+				{
+					Warning( "RCON: invalid console log response size (%d)\n", nDataSize );
+					break;
+				}
+				SaveRemoteConsoleLog( packetBuf.PeekGet(), nDataSize );
 			}
 			break;
 
 		case SERVERDATA_VPROF_DATA:
 			{
-				int nDataSize = m_RecvBuffer.GetInt();
-				m_VProfExport.OnRemoteData( m_RecvBuffer.PeekGet(), nDataSize );
-				m_RecvBuffer.SeekGet( CUtlBuffer::SEEK_CURRENT, nDataSize );
+				if ( !m_bAuthenticated || !m_bVProfRequested )
+				{
+					Warning( "RCON: ignoring unsolicited vprof data\n" );
+					break;
+				}
+				if ( packetBuf.GetBytesRemaining() < (int)sizeof(int) )
+					break;
+				int nDataSize = packetBuf.GetInt();
+				if ( nDataSize <= 0 || nDataSize > packetBuf.GetBytesRemaining() )
+				{
+					Warning( "RCON: invalid vprof data size (%d)\n", nDataSize );
+					break;
+				}
+				m_VProfExport.OnRemoteData( packetBuf.PeekGet(), nDataSize );
 			}
 			break;
 
 		case SERVERDATA_VPROF_GROUPS:
 			{
-				int nDataSize = m_RecvBuffer.GetInt();
-				m_VProfExport.OnRemoteGroupData( m_RecvBuffer.PeekGet(), nDataSize );
-				m_RecvBuffer.SeekGet( CUtlBuffer::SEEK_CURRENT, nDataSize );
+				if ( !m_bAuthenticated || !m_bVProfRequested )
+				{
+					Warning( "RCON: ignoring unsolicited vprof group data\n" );
+					break;
+				}
+				if ( packetBuf.GetBytesRemaining() < (int)sizeof(int) )
+					break;
+				int nDataSize = packetBuf.GetInt();
+				if ( nDataSize <= 0 || nDataSize > packetBuf.GetBytesRemaining() )
+				{
+					Warning( "RCON: invalid vprof group data size (%d)\n", nDataSize );
+					break;
+				}
+				m_VProfExport.OnRemoteGroupData( packetBuf.PeekGet(), nDataSize );
 			}
 			break;
 
 		case SERVERDATA_RESPONSE_STRING:
 			{
 				char pBuf[2048];
-				m_RecvBuffer.GetString( pBuf, sizeof(pBuf) );
+				pBuf[0] = '\0';
+				packetBuf.GetString( pBuf, sizeof(pBuf) );
+				pBuf[sizeof(pBuf) - 1] = '\0';
 				Msg( "%s", pBuf );
 			}
 			break;
 		case SERVERDATA_RESPONSE_REMOTEBUG:
 			{
+				if ( !m_bAuthenticated || !m_bRemoteBugRequested || CommandLine()->CheckParm( "-remotebug" ) == NULL )
+				{
+					Warning( "RCON: ignoring unsolicited remote bug response\n" );
+					break;
+				}
+				m_bRemoteBugRequested = false;
+
 				// Our connected server has submitted a partial bug report
 				// to a directory. Start a bug report and populate the fields
 				// with the data in the provided directory.
 				char pBuf[MAX_PATH];
-				m_RecvBuffer.GetString( pBuf, sizeof(pBuf) );
+				pBuf[0] = '\0';
+				packetBuf.GetString( pBuf, sizeof(pBuf) );
+				pBuf[sizeof(pBuf) - 1] = '\0';
+
+				if ( !IsValidRemoteBugPath( pBuf ) )
+				{
+					Warning( "RCON: ignoring invalid remote bug path\n" );
+					break;
+				}
 
 				CUtlString bugcmd;
-				bugcmd.Format( "bug -remotebugpath %s",pBuf );
+				bugcmd.Format( "bug -remotebugpath \"%s\"", pBuf );
 
 				Cbuf_AddText( CBUF_SERVER, bugcmd.Get() );
 				Cbuf_AddText( CBUF_SERVER, "\n" );
@@ -488,21 +625,36 @@ void CRConClient::ParseReceivedData()
 		default:
 			{
 				// Displays a message from the server
-				int strLen = m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet();
-				CUtlMemory<char> msg;
-				msg.EnsureCapacity( strLen + 1 );
-				m_RecvBuffer.GetString( msg.Base(), msg.Count() );
+				int strLen = packetBuf.GetBytesRemaining();
+				if ( strLen > 0 )
+				{
+					CUtlMemory<char> msg;
+					msg.EnsureCapacity( strLen + 1 );
+					msg[0] = '\0';
+					packetBuf.GetString( msg.Base(), strLen + 1 );
 
-				msg[ msg.Count() - 1 ] = '\0';
-				Msg( "%s", (const char *)msg.Base() );
-				m_RecvBuffer.GetString( msg.Base(), msg.Count() ); // ignore the second string
+					msg[ strLen ] = '\0';
+					Msg( "%s", (const char *)msg.Base() );
+				}
 			}
 			break;
 		}
 
-		if ( m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() >= sizeof(int) )
+		if ( !IsConnected() )
+			return;
+
+		// Always advance to the exact end of the current packet
+		m_RecvBuffer.SeekGet( CUtlBuffer::SEEK_HEAD, nPacketEnd );
+
+		if ( m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() >= (int)sizeof(int) )
 		{
 			size = m_RecvBuffer.GetInt(); // read how much is in this packet
+			if ( size < 2 * (int)sizeof(int) || size > MAX_RCON_RECV_PACKET_SIZE )
+			{
+				Warning( "RCON: invalid packet size (%d), closing connection.\n", size );
+				CloseSocket();
+				return;
+			}
 		}
 		else
 		{
@@ -510,7 +662,7 @@ void CRConClient::ParseReceivedData()
 		}
 	}
 
-	if ( size || (m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() > 0) )
+	if ( size > 0 || (m_RecvBuffer.TellPut() - m_RecvBuffer.TellGet() > 0) )
 	{
 		// In this case, we've got a partial message; we didn't get it all.
 		// Keep the portion of the buffer we didn't process for next time
@@ -547,6 +699,8 @@ void CRConClient::RunFrame()
 		return;
 
 	SendQueuedData();
+	if ( !IsConnected() )
+		return;
 
 	SocketHandle_t hSocket = GetSocketHandle();
 	char ch;
@@ -578,23 +732,33 @@ void CRConClient::RunFrame()
 	if ( readLen <= sizeof(int) ) 
 		return;
 
+	if ( readLen > (unsigned long)MAX_RCON_RECV_BUFFER_SIZE || m_RecvBuffer.TellPut() + (int)readLen > MAX_RCON_RECV_BUFFER_SIZE )
+	{
+		Warning( "RCON: receive buffer limit exceeded (%lu bytes), closing connection.\n", readLen );
+		CloseSocket();
+		return;
+	}
+
 	// we have a command to process
 	// Read data into a utlbuffer
 	m_RecvBuffer.EnsureCapacity( m_RecvBuffer.TellPut() + readLen + 1 );
-	char *recvbuffer = (char *)stackalloc( MIN( 1024, readLen + 1 ) );
+	char recvbuffer[1024];
 	unsigned int len = 0;
 	while ( len < readLen )
 	{
-		int recvLen = recv( hSocket, recvbuffer , MIN( 1024, readLen - len ) , 0 );
+		int recvLen = recv( hSocket, recvbuffer, MIN( (unsigned long)sizeof(recvbuffer), readLen - len ), 0 );
 		if ( recvLen == 0 ) // socket was closed
 		{
 			CloseSocket();
-			break;
+			return;
 		}
 		
-		if ( recvLen < 0 && !SocketWouldBlock() )
+		if ( recvLen < 0 )
 		{
-			Warning( "RCON Cmd: recv error (%s)\n", NET_ErrorString( WSAGetLastError() ) );
+			if ( !SocketWouldBlock() )
+			{
+				Warning( "RCON Cmd: recv error (%s)\n", NET_ErrorString( WSAGetLastError() ) );
+			}
 			break;
 		}
 
@@ -735,6 +899,8 @@ void CRConClient::StartVProfData()
 	OverrideVProfExport( &m_VProfExport );
 #endif
 
+	m_bVProfRequested = true;
+
 	CUtlBuffer response;
 	BuildResponse( response, SERVERDATA_VPROF, "", "" );
 	SendResponse( response );
@@ -746,6 +912,8 @@ void CRConClient::StartVProfData()
 //-----------------------------------------------------------------------------
 void CRConClient::StopVProfData()
 {
+	m_bVProfRequested = false;
+
 #ifdef VPROF_ENABLED
 	// Reset the vprof export to point to the normal profiling data
 	ResetVProfExport( &m_VProfExport );
@@ -772,6 +940,8 @@ void CRConClient::TakeScreenshot()
 			return;
 	}
 
+	m_bScreenshotRequested = true;
+
 	CUtlBuffer response;
 	BuildResponse( response, SERVERDATA_TAKE_SCREENSHOT, "", "" );
 	SendResponse( response );
@@ -784,6 +954,8 @@ void CRConClient::GrabConsoleLog()
 		if ( !ConnectSocket() )
 			return;
 	}
+
+	m_bConsoleLogRequested = true;
 
 	CUtlBuffer response;
 	BuildResponse( response, SERVERDATA_SEND_CONSOLE_LOG, "", "" );
@@ -800,6 +972,8 @@ void CRConClient::SendBugRequest()
 			return;
 		}
 	}
+
+	m_bRemoteBugRequested = true;
 	
 	CUtlBuffer response;
 	BuildResponse( response, SERVERDATA_SEND_REMOTEBUG, "", "" );
@@ -816,6 +990,9 @@ CON_COMMAND( remote_bug, "Starts a bug report with data from the currently conne
 //-----------------------------------------------------------------------------
 void CRConClient::SaveRemoteScreenshot( const void* pBuffer, int nBufLen )
 {
+	if ( !pBuffer || nBufLen <= 0 || m_RemoteFileDir.IsEmpty() )
+		return;
+
 	char pScreenshotPath[MAX_PATH];
 	do 
 	{
@@ -825,11 +1002,12 @@ void CRConClient::SaveRemoteScreenshot( const void* pBuffer, int nBufLen )
 	char pFullPath[MAX_PATH];
 	GetModSubdirectory( pScreenshotPath, pFullPath, sizeof(pFullPath) );
 	HZIP hZip = OpenZip( (void*)pBuffer, nBufLen, ZIP_MEMORY );
+	if ( !hZip )
+		return;
 
-	int nIndex;
+	int nIndex = -1;
 	ZIPENTRY zipInfo;
-	FindZipItem( hZip, "screenshot.jpg", true, &nIndex, &zipInfo );
-	if ( nIndex >= 0 )
+	if ( FindZipItem( hZip, "screenshot.jpg", true, &nIndex, &zipInfo ) == ZR_OK && nIndex >= 0 )
 	{
 		UnzipItem( hZip, nIndex, pFullPath, 0, ZIP_FILENAME );
 	}
@@ -838,7 +1016,7 @@ void CRConClient::SaveRemoteScreenshot( const void* pBuffer, int nBufLen )
 
 void CRConClient::SaveRemoteConsoleLog( const void* pBuffer, int nBufLen )
 {
-	if ( nBufLen == 0 )
+	if ( !pBuffer || nBufLen <= 0 || m_RemoteFileDir.IsEmpty() )
 		return;
 
 	char pLogPath[MAX_PATH];
@@ -850,11 +1028,12 @@ void CRConClient::SaveRemoteConsoleLog( const void* pBuffer, int nBufLen )
 	char pFullPath[MAX_PATH];
 	GetModSubdirectory( pLogPath, pFullPath, sizeof(pFullPath) );
 	HZIP hZip = OpenZip( (void*)pBuffer, nBufLen, ZIP_MEMORY );
+	if ( !hZip )
+		return;
 
-	int nIndex;
+	int nIndex = -1;
 	ZIPENTRY zipInfo;
-	FindZipItem( hZip, "console.log", true, &nIndex, &zipInfo );
-	if ( nIndex >= 0 )
+	if ( FindZipItem( hZip, "console.log", true, &nIndex, &zipInfo ) == ZR_OK && nIndex >= 0 )
 	{
 		UnzipItem( hZip, nIndex, pFullPath, 0, ZIP_FILENAME );
 	}

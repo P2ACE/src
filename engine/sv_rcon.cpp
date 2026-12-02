@@ -299,27 +299,38 @@ void CRConServer::RunFrame()
 					break;
 				}
 				
-				if ( recvLen < 0 && !SocketWouldBlock() )
+				if ( recvLen < 0 )
 				{
-					Warning( "RCON Cmd: recv error (%s)\n", NET_ErrorString( WSAGetLastError() ) );
+					if ( !SocketWouldBlock() )
+					{
+						Warning( "RCON Cmd: recv error (%s)\n", NET_ErrorString( WSAGetLastError() ) );
+					}
 					break;
 				}
 
 				response.Put( recvBuf, recvLen );
 				len += recvLen;
 			}
+
+			// Bail if socket was closed during recv loop
+			int nPostRecvCount = m_Socket.GetAcceptedSocketCount();
+			if ( 0 == nPostRecvCount || i >= nPostRecvCount || pData != GetSocketData( i ) )
+			{
+				break;
+			}
 			
 			response.SeekGet( CUtlBuffer::SEEK_HEAD, 0 );
 
-			int size = response.GetInt();
+			int size = ( response.TellPut() - response.TellGet() >= (int)sizeof(int) ) ? response.GetInt() : 0;
 		
-			if ( size > RCON_MAX_RCON_COMMAND_LEN )
+			if ( size < 2 * (int)sizeof(int) || size > RCON_MAX_RCON_COMMAND_LEN )
 			{
 				HandleFailedRconAuth( socketAdr );
 				m_Socket.CloseAcceptedSocket( i );
 				continue;
 			}
 			
+			bool bInvalidPacket = false;
 			while ( size > 0 && size <= response.TellPut() - response.TellGet() )
 			{
 				SV_RedirectStart( RD_SOCKET, &socketAdr );
@@ -329,14 +340,26 @@ void CRConServer::RunFrame()
 					return;
 				response.SeekGet( CUtlBuffer::SEEK_CURRENT, size ); // eat up the buffer we just sent
 
-				if ( response.TellPut() - response.TellGet() >= sizeof(int) )
+				if ( response.TellPut() - response.TellGet() >= (int)sizeof(int) )
 				{
 					size = response.GetInt(); // read how much is in this packet
+					if ( size < 2 * (int)sizeof(int) || size > RCON_MAX_RCON_COMMAND_LEN )
+					{
+						bInvalidPacket = true;
+						break;
+					}
 				}
 				else
 				{
 					size = 0; // finished the packet
 				}
+			}
+
+			if ( bInvalidPacket )
+			{
+				HandleFailedRconAuth( socketAdr );
+				m_Socket.CloseAcceptedSocket( i );
+				continue;
 			}
 
 			// Check and see if socket was closed as a result of processing - this can happen if the user has entered too many passwords

@@ -506,6 +506,12 @@ bool Voice_Init(const char *pCodecName)
 		return false;
 	}
 
+	// A malicious server could send a escaping path in place of the codec name,
+	// loading an arbitrary module, even a downloaded file.
+	// Reject anything other than the default codec name for now.
+	if ( V_strcmp( pCodecName, "vaudio_speex" ) )
+		return false;
+
 	EngineVGui()->UpdateProgressBar( PROGRESS_DEFAULT );
 
 	Voice_Deinit();
