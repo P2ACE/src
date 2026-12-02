@@ -1435,9 +1435,9 @@ CON_COMMAND_F( connect_xlsp, "Direct connection to specified xlsp server.", FCVA
 
 	// the tokenizer breaks the address up if a port is provided, we need to reassemble.
 	char address[128];
-	Q_strcpy( address, args.Arg( 1 ) );
-	Q_strcat( address, args.Arg( 2 ), sizeof( address ) );
-	Q_strcat( address, args.Arg( 3 ), sizeof( address ) );
+	V_strcpy_safe( address, args.Arg( 1 ) );
+	V_strcat_safe( address, args.Arg( 2 ) );
+	V_strcat_safe( address, args.Arg( 3 ) );
 
 	int numPlayers = 1;
 	if ( args.ArgC() >= 5 )
@@ -1968,7 +1968,7 @@ void CL_TakeSnapshotAndSwap()
 			if ( ( tolower( cl_snapshotname[0] ) == 'd' ) && ( cl_snapshotname[1] == ':' ) && ( cl_snapshotname[2] == '\\' ) )
 			{
 				// Filename begins with "d:\" on X360, so assume the user knows what they're doing and has specified the full absolute filename.
-				V_strcpy( filename, cl_snapshotname );
+				V_strcpy_safe( filename, cl_snapshotname );
 				remove( filename );
 			}
 			else

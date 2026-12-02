@@ -21,6 +21,7 @@
 #include "EditGameClass.h"
 #include "MapEntity.h"
 #include "mathlib/Mathlib.h"
+#include "tier1/strtools.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -558,56 +559,6 @@ ChunkFileResult_t CEditGameClass::SaveVMF(CChunkFile *pFile, CSaveInfo *pSaveInf
 	return(eResult);
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Slightly modified strtok. Does not modify the input string. Does
-//			not skip over more than one separator at a time. This allows parsing
-//			strings where tokens between separators may or may not be present:
-//
-//			Door01,,,0 would be parsed as "Door01"  ""  ""  "0"
-//			Door01,Open,,0 would be parsed as "Door01"  "Open"  ""  "0"
-//
-// Input  : token - Returns with a token, or zero length if the token was missing.
-//			str - String to parse.
-//			sep - Character to use as separator. UNDONE: allow multiple separator chars
-// Output : Returns a pointer to the next token to be parsed.
-//-----------------------------------------------------------------------------
-static const char *nexttoken(char *token, const char *str, char sep)
-{
-	if (*str == '\0')
-	{
-		return(NULL);
-	}
-
-	//
-	// Find the first separator.
-	//
-	const char *ret = str;
-	while ((*str != sep) && (*str != '\0'))
-	{
-		str++;
-	}
-
-	//
-	// Copy everything up to the first separator into the return buffer.
-	// Do not include separators in the return buffer.
-	//
-	while (ret < str)
-	{
-		*token++ = *ret++;
-	}
-	*token = '\0';
-
-	//
-	// Advance the pointer unless we hit the end of the input string.
-	//
-	if (*str == '\0')
-	{
-		return(str);
-	}
-
-	return(++str);
-}
 
 
 //-----------------------------------------------------------------------------

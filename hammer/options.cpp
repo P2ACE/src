@@ -252,7 +252,7 @@ int COptionsConfigs::LoadGameConfigs()
 		char szSaveName[MAX_PATH];
 		strcpy(szSaveName, m_strConfigDir);
 		Q_AppendSlash(szSaveName, sizeof(szSaveName));
-		Q_strcat(szSaveName, "GameCfg.ini", sizeof(szSaveName));
+		V_strcat_safe(szSaveName, "GameCfg.ini");
 		SaveGameConfigs();
 		return(nConfigsRead);
 	}

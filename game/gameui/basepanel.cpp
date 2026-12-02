@@ -1878,9 +1878,9 @@ void CBasePanel::RunMenuCommand(const char *command)
 			// Construct Steam URL. Pattern is steam://run/<appid>/<language>. (e.g. Ep1 In French ==> steam://run/380/french)
 			V_strcpy(szSteamURL, "steam://run/");
 			itoa( engine->GetAppID(), szAppId, 10 );
-			V_strcat( szSteamURL, szAppId, sizeof( szSteamURL ) );
-			V_strcat( szSteamURL, "/", sizeof( szSteamURL ) );
-			V_strcat( szSteamURL, COptionsSubAudio::GetUpdatedAudioLanguage(), sizeof( szSteamURL ) );
+			V_strcat_safe( szSteamURL, szAppId );
+			V_strcat_safe( szSteamURL, "/" );
+			V_strcat_safe( szSteamURL, COptionsSubAudio::GetUpdatedAudioLanguage() );
 
 			// Set Steam URL for re-launch in registry. Launcher will check this registry key and exec it in order to re-load the game in the proper language
 #ifndef _GAMECONSOLE

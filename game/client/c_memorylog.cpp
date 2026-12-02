@@ -94,7 +94,7 @@ void C_MemoryLog::Spew( void )
 							playerInfo.name,
 							player->IsObserver() ? "|SPEC" : "",
 							C_BasePlayer::IsLocalPlayer( player ) ? "|LOCAL" : "" );
-				V_strcat( playerNames, playerName, sizeof( playerNames ) );
+				V_strcat_safe( playerNames, playerName );
 				numPlayers++;
 			}
 		}

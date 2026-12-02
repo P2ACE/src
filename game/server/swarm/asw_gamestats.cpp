@@ -710,9 +710,9 @@ void CASWMissionStatTracker::AddEndOfMissionStats( bool bSuccess )
 
 	CBasePlayer* pHost = UTIL_GetListenServerHost();
 	if( pHost )
-		Q_strcpy( m_TeamStats.HostNameID, pHost->GetPlayerName() );
+		V_strcpy_safe( m_TeamStats.HostNameID, pHost->GetPlayerName() );
 	else
-		Q_strcpy( m_TeamStats.HostNameID, "UNKNOWN");
+		V_strcpy_safe( m_TeamStats.HostNameID, "UNKNOWN");
 
 	// Send team stats
 	SubmitStat( m_TeamStats );

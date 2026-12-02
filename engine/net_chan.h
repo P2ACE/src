@@ -216,7 +216,7 @@ public:	// INetChannel interface
 
 public:
 
-	static bool	IsValidFileTransferExtension( const char *pFilename );
+	static bool	IsValidFileForTransfer( const char *pszFilename );
 
 	void		Setup(int sock, netadr_t *adr, const char * name, INetChannelHandler * handler);
 	// Send queue management

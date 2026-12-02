@@ -5563,7 +5563,7 @@ void CAlienSwarm::LevelInitPostEntity()
 #ifdef CLIENT_DLL
 	Q_FileBase( engine->GetLevelName(), mapName, sizeof(mapName) );	
 #else
-	Q_strcpy( mapName, STRING(gpGlobals->mapname) );
+	V_strcpy_safe( mapName, STRING(gpGlobals->mapname) );
 #endif
 
 	m_bIsIntro = ( !Q_strnicmp( mapName, "intro_", 6 ) );

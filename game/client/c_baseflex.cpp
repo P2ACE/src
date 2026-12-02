@@ -94,7 +94,7 @@ bool GetHWMExpressionFileName( const char *pFilename, char *pHWMFilename )
 
 	// Find the hardware morph scene name and pass that along as well.
 	char szExpression[MAX_PATH];
-	V_strcpy( szExpression, pFilename );
+	V_strcpy_safe( szExpression, pFilename );
 
 	char szExpressionHWM[MAX_PATH];
 	szExpressionHWM[0] = '\0';
@@ -102,16 +102,16 @@ bool GetHWMExpressionFileName( const char *pFilename, char *pHWMFilename )
 	char *pszToken = strtok( szExpression, "/\\" );
 	while ( pszToken != NULL )
 	{
-		V_strcat( szExpressionHWM, pszToken, sizeof( szExpressionHWM ) );
+		V_strcat_safe( szExpressionHWM, pszToken );
 		if ( !V_stricmp( pszToken, "player" ) )
 		{
-			V_strcat( szExpressionHWM, "\\hwm", sizeof( szExpressionHWM ) );
+			V_strcat_safe( szExpressionHWM, "\\hwm" );
 		}
 
 		pszToken = strtok( NULL, "/\\" );
 		if ( pszToken != NULL )
 		{
-			V_strcat( szExpressionHWM, "\\", sizeof( szExpressionHWM ) );
+			V_strcat_safe( szExpressionHWM, "\\" );
 		}
 	}
 
@@ -523,13 +523,13 @@ public:
 	{
 		char szFilename[MAX_PATH];
 		Assert( V_strlen( filename ) < MAX_PATH );
-		V_strcpy( szFilename, filename );
+		V_strcpy_safe( szFilename, filename );
 		
 #if defined( TF_CLIENT_DLL )	
 		char szHWMFilename[MAX_PATH];
 		if ( GetHWMExpressionFileName( szFilename, szHWMFilename ) )
 		{
-			V_strcpy( szFilename, szHWMFilename );
+			V_strcpy_safe( szFilename, szHWMFilename );
 		}
 #endif
 

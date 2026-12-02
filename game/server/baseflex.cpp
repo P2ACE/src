@@ -1064,7 +1064,7 @@ public:
 	{
 		char szFilename[MAX_PATH];
 		Assert( V_strlen( filename ) < MAX_PATH );
-		V_strcpy( szFilename, filename );
+		V_strcpy_safe( szFilename, filename );
 		
 		Q_FixSlashes( szFilename );
 

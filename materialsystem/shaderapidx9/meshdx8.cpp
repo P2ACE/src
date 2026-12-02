@@ -1784,12 +1784,12 @@ CVertexBufferDx8::CVertexBufferDx8( ShaderBufferType_t type, VertexFormat_t fmt,
 	if ( !m_bIsDynamic )
 	{
 		char name[256];
-		Q_strcpy( name, "TexGroup_global_" );
-		Q_strcat( name, pBudgetGroupName, sizeof(name) );
+		V_strcpy_safe( name, "TexGroup_global_" );
+		V_strcat_safe( name, pBudgetGroupName );
 		m_pGlobalCounter = g_VProfCurrentProfile.FindOrCreateCounter( name, COUNTER_GROUP_TEXTURE_GLOBAL );
 
-		Q_strcpy( name, "TexGroup_frame_" );
-		Q_strcat( name, pBudgetGroupName, sizeof(name) );
+		V_strcpy_safe( name, "TexGroup_frame_" );
+		V_strcat_safe( name, pBudgetGroupName );
 		m_pFrameCounter = g_VProfCurrentProfile.FindOrCreateCounter( name, COUNTER_GROUP_TEXTURE_PER_FRAME );
 	}
 	else

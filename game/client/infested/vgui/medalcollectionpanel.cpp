@@ -407,7 +407,7 @@ void MedalCollectionPanel::UpdateMedals()
 	}
 	if (Q_strcmp(buffer, m_szTotalString))
 	{
-		Q_strcpy(m_szTotalString, buffer);
+		V_strcpy_safe(m_szTotalString, buffer);
 		m_pTotalLabel->SetText(buffer);
 	}
 	
@@ -415,7 +415,7 @@ void MedalCollectionPanel::UpdateMedals()
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
 	if (pPlayer && Q_strcmp(pPlayer->GetPlayerName(), m_szNameString))
 	{
-		Q_strcpy(m_szNameString, pPlayer->GetPlayerName());
+		V_strcpy_safe(m_szNameString, pPlayer->GetPlayerName());
 		wchar_t wname_buffer[32];
 		g_pVGuiLocalize->ConvertANSIToUnicode(m_szNameString, wname_buffer, sizeof( wname_buffer ));
 		wchar_t wbuffer[64];

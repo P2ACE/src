@@ -389,7 +389,7 @@ void CPortalLeaderboard::AddLeaderboardEntry( XUSER_STATS_ROW *pRow, int index )
 	static CGameUIConVarRef cl_names_debug( "cl_names_debug" );
 	if ( cl_names_debug.GetInt() )
 	{
-		Q_strcpy( data.m_szName, "WWWWWWWWWWWWWWW" );
+		V_strcpy_safe( data.m_szName, "WWWWWWWWWWWWWWW" );
 		data.m_iRank += 2222222;
 		data.m_iDisplayRank += 2222222;
 	}

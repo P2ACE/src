@@ -1530,25 +1530,25 @@ bool CBugUIPanel::IsValidEmailAddress( char const *email )
 	// make sure all the characters in the string are valid
 	{for (const char *sz = email; *sz; sz++)
 	{
-		if (!isalnum(*sz) && *sz != '.' && *sz != '-' && *sz != '@' && *sz != '_')
+		if (!V_isalnum(*sz) && *sz != '.' && *sz != '-' && *sz != '@' && *sz != '_')
 			return false;
 	}}
 
 	// make sure it has letters, then the '@', then letters, then '.', then letters
 	const char *sz = email;
-	if (!isalnum(*sz))
+	if (!V_isalnum(*sz))
 		return false;
 	sz = strstr(sz, "@");
 	if (!sz)
 		return false;
 	sz++;
-	if (!isalnum(*sz))
+	if (!V_isalnum(*sz))
 		return false;
 	sz = strstr(sz, ".");
 	if (!sz)
 		return false;
 	sz++;
-	if (!isalnum(*sz))
+	if (!V_isalnum(*sz))
 		return false;
 	
 	return true;
@@ -3466,7 +3466,7 @@ int CBugUIPanel::GetArea()
 	for ( int i = 0; i < m_pBugReporter->GetAreaMapCount(); i++ )
 	{
 		char szAreaMap[MAX_PATH];
-        Q_strcpy( szAreaMap, m_pBugReporter->GetAreaMap( i ) );
+        V_strcpy_safe( szAreaMap, m_pBugReporter->GetAreaMap( i ) );
 		char *pszAreaDir = Q_strrchr( szAreaMap, '@' );
 		char *pszAreaPrefix = Q_strrchr( szAreaMap, '%' );
 		int iDirLength = 0;

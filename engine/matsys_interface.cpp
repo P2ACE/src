@@ -726,7 +726,7 @@ static ITexture *CreateFullFrameFBTexture( int textureIndex, int iExtraFlags = 0
 	}
 	else
 	{
-		Q_strcpy( textureName, "_rt_FullFrameFB" );
+		V_strcpy_safe( textureName, "_rt_FullFrameFB" );
 	}
 
 	int rtFlags = iExtraFlags | CREATERENDERTARGETFLAGS_HDR;

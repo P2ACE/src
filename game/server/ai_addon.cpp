@@ -18,7 +18,7 @@
 bool IsAddOnAttachmentAvailable( CAI_BaseNPC *pHost, char *pszAttachmentName )
 {
 	char szOrigialAttachmentName[ 256 ];
-	Q_strcpy( szOrigialAttachmentName, pszAttachmentName );
+	V_strcpy_safe( szOrigialAttachmentName, pszAttachmentName );
 
 	int iCount = 0;
 

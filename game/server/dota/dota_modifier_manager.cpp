@@ -60,7 +60,7 @@ CON_COMMAND_F( dota_modifier_reload, "Reloads all of this modifier's VScripts", 
 			if ( pBuff && pBuff->m_ScriptScope.IsInitialized() && pBuff->m_iszVScripts != NULL_STRING )
 			{
 				char szScriptsList[255];
-				Q_strcpy( szScriptsList, STRING(pBuff->m_iszVScripts) );
+				V_strcpy_safe( szScriptsList, STRING(pBuff->m_iszVScripts) );
 				CUtlVector<char *>szScripts;
 				V_SplitString( szScriptsList, " ", szScripts);
 

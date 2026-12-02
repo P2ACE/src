@@ -2802,7 +2802,7 @@ void CHammer::LoadLastGoodSave( void )
 			//It assumes the file should go into the gameConfig map directory
 			char szRenameMessage[MAX_PATH+MAX_PATH+256];
 			char szLastSaveCopy[MAX_PATH];
-			Q_strcpy( szLastSaveCopy, strLastGoodSave );		
+			V_strcpy_safe( szLastSaveCopy, strLastGoodSave );		
 			char *pszFileName = Q_strrchr( strLastGoodSave, '\\') + 1;
 			char *pszFileNameEnd = Q_strrchr( strLastGoodSave, '_');
 			if ( !pszFileNameEnd )

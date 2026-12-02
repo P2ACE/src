@@ -455,7 +455,7 @@ int GetWeaponFromDamage( const CTakeDamageInfo &info )
 		if ( ( iLen < 256 ) && ( iLen > 11 ) && !Q_stricmp( &killer_weapon_name[ iLen - 11 ], "_projectile" ) )
 		{
 			char temp[ 256 ];
-			Q_strcpy( temp, killer_weapon_name );
+			V_strcpy_safe( temp, killer_weapon_name );
 			temp[ iLen - 11 ] = 0;
 
 			// set the weapon used

@@ -862,7 +862,7 @@ void CAsyncSearchRequest::SetSearchFilespec( const char* pFullSearchSpec )
 
 	Assert( pFullSearchSpec != NULL && strlen( pFullSearchSpec ) < sizeof( m_SearchSpec ) );
 	
-	V_strcpy( m_SearchSpec, pFullSearchSpec );
+	V_strcpy_safe( m_SearchSpec, pFullSearchSpec );
 	
 	m_Base.m_Operation = ASYNC_OP_SCANDIR;
 }
@@ -880,7 +880,7 @@ void CAsyncSearchRequest::SetSearchPathAndFileSpec( const char* pPathId, const c
 	Assert( pPathId != NULL && strlen( pPathId ) < sizeof( m_PathID ) );
 	Assert( pRelativeSearchSpec != NULL && strlen( pRelativeSearchSpec ) < sizeof( m_FileSpec ) );
 
-	Q_strcpy( m_FileSpec, V_UnqualifiedFileName( pRelativeSearchSpec) );
+	V_strcpy_safe( m_FileSpec, V_UnqualifiedFileName( pRelativeSearchSpec) );
 
 	V_ExtractFilePath (pRelativeSearchSpec, m_SearchPath, sizeof(m_SearchPath) );
 	V_StripTrailingSlash( m_SearchPath );
@@ -912,8 +912,8 @@ void CAsyncSearchRequest::SetSearchPathAndFileSpec( const char* pPathId, const c
 	Assert( pSearchSpec != NULL && strlen( pSearchSpec ) < sizeof( m_FileSpec ) );
 
 
-	Q_strcpy( m_FileSpec, pSearchSpec );
-	Q_strcpy( m_SearchPath, pRelativeSearchPath );
+	V_strcpy_safe( m_FileSpec, pSearchSpec );
+	V_strcpy_safe( m_SearchPath, pRelativeSearchPath );
 	V_StripTrailingSlash( m_SearchPath );
 	
 	char pTempPath[MAX_PATH];

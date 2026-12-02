@@ -3941,7 +3941,7 @@ static void CleanupTokenName( char const *in, char *dest, int destlen )
 	char *out = dest;
 	while ( *in && ( out - dest ) < destlen )
 	{
-		if ( isalnum( *in ) ||   // lowercase, uppercase, digits and underscore are valid
+		if ( V_isalnum( *in ) ||   // lowercase, uppercase, digits and underscore are valid
 			*in == '_' )
 		{
 			*out++ = *in;

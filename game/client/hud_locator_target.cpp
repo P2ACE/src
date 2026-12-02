@@ -1549,7 +1549,7 @@ bool CLocatorPanel::ValidateTargetTextures( CLocatorTarget *pTarget )
 		else
 		{
 			pTarget->m_bDrawControllerButton = false;
-			Q_strcpy( szIconTextureName, pTarget->GetOnscreenIconTextureName() );
+			V_strcpy_safe( szIconTextureName, pTarget->GetOnscreenIconTextureName() );
 			pTarget->DrawBindingName( NULL );
 		}
 
@@ -1584,7 +1584,7 @@ bool CLocatorPanel::ValidateTargetTextures( CLocatorTarget *pTarget )
 		else
 		{
 			pTarget->m_bDrawControllerButtonOffscreen = false;
-			Q_strcpy( szIconTextureName, pTarget->GetOffscreenIconTextureName() );
+			V_strcpy_safe( szIconTextureName, pTarget->GetOffscreenIconTextureName() );
 			pTarget->DrawBindingNameOffscreen( NULL );
 		}
 
@@ -2268,15 +2268,15 @@ void CLocatorPanel::DrawBindingName( CLocatorTarget *pTarget, const char *pchBin
 	if ( !bController && !IsGameConsole() )
 	{
 		char szBinding[ 256 ];
-		Q_strcpy( szBinding, pchBindingName ? pchBindingName : "" );
+		V_strcpy_safe( szBinding, pchBindingName ? pchBindingName : "" );
 
 		if ( Q_strcmp( szBinding, "SEMICOLON" ) == 0 )
 		{
-			Q_strcpy( szBinding, ";" );
+			V_strcpy_safe( szBinding, ";" );
 		}
 		else if ( Q_strcmp( szBinding, "ESCAPE" ) == 0 )
 		{
-			Q_strcpy( szBinding, "ESC" );
+			V_strcpy_safe( szBinding, "ESC" );
 		}
 		else if ( Q_strlen( szBinding ) == 1 && szBinding[ 0 ] >= 'a' && szBinding[ 0 ] <= 'z' )
 		{

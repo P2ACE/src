@@ -171,7 +171,7 @@ public:
 	{
 		char szAttachment[ 256 ];
 
-		Q_strcpy( szAttachment, "addon_front" );
+		V_strcpy_safe( szAttachment, "addon_front" );
 		if( IsAddOnAttachmentAvailable(pHost, szAttachment) )
 		{
 			Q_strcpy( pchAttachment, szAttachment );

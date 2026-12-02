@@ -210,7 +210,7 @@ private:
 			Difficulty = 0;
 			Skill = 0;
 			MaxPlayers = 0;
-			Q_strcpy( HostNameID, "UNKNOWN");
+			V_strcpy_safe( HostNameID, "UNKNOWN");
 			BriefTime = 0.0f;
 		}
 

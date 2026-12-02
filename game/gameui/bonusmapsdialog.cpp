@@ -106,7 +106,7 @@ public:
 				// use default folder icon
 				if( !g_pFullFileSystem->FileExists( szImageFileName, "MOD" ) )
 				{
-					Q_strcpy( szImageFileName, "bonusmaps/icon_bonus_map_folder" );
+					V_strcpy_safe( szImageFileName, "bonusmaps/icon_bonus_map_folder" );
 					bIsTGA = false;
 				}
 			}
@@ -128,7 +128,7 @@ public:
 				// if it doesn't exist use default bonus map icon
 				if( !g_pFullFileSystem->FileExists( szImageFileName, "MOD" ) )
 				{
-					Q_strcpy( szImageFileName, "bonusmaps/icon_bonus_map_default" );
+					V_strcpy_safe( szImageFileName, "bonusmaps/icon_bonus_map_default" );
 					bIsTGA = false;
 				}
 			}

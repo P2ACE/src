@@ -947,7 +947,7 @@ void C_GameInstructor::PlaySound( const char *pchSoundName )
 		// Local player exists
 		if ( pchSoundName[ 0 ] != '\0' && Q_strcmp( m_szPreviousStartSound, pchSoundName ) != 0 )
 		{
-			Q_strcpy( m_szPreviousStartSound, pchSoundName );
+			V_strcpy_safe( m_szPreviousStartSound, pchSoundName );
 			m_fNextStartSoundTime = 0.0f;
 		}
 

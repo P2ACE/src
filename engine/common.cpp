@@ -324,7 +324,7 @@ int COM_TokenWaiting( const char *buffer )
 	p = buffer;
 	while ( *p && *p!='\n')
 	{
-		if ( !V_isspace( *p ) || isalnum( *p ) )
+		if ( !V_isspace( *p ) || V_isalnum( *p ) )
 			return 1;
 
 		p++;

@@ -531,7 +531,7 @@ void CSlideshowDisplay::BuildSlideShowImagesList( void )
 		if ( bLoaded )
 		{
 			char szKeywords[ 256 ];
-			Q_strcpy( szKeywords, pMaterialKeys->GetString( "%keywords", "" ) );
+			V_strcpy_safe( szKeywords, pMaterialKeys->GetString( "%keywords", "" ) );
 
 			char *pchKeyword = szKeywords;
 

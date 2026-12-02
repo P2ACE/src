@@ -489,7 +489,7 @@ void qh_initflags(char *command) {
       qh DELAUNAY= True;
       break;
     case 'A':
-      if (!isdigit(*s) && *s != '.' && *s != '-') 
+      if (!V_isdigit(*s) && *s != '.' && *s != '-') 
 	fprintf(qh ferr, "qhull warning: no maximum cosine angle given for option 'An'.  Ignored.\n");
       else {
 	if (*s == '-') {
@@ -505,7 +505,7 @@ void qh_initflags(char *command) {
       }
       break;
     case 'C':
-      if (!isdigit(*s) && *s != '.' && *s != '-')
+      if (!V_isdigit(*s) && *s != '.' && *s != '-')
 	fprintf(qh ferr, "qhull warning: no centrum radius given for option 'Cn'.  Ignored.\n");
       else {
 	if (*s == '-') {
@@ -523,7 +523,7 @@ void qh_initflags(char *command) {
     case 'E':
       if (*s == '-')
 	fprintf(qh ferr, "qhull warning: negative maximum roundoff given for option 'An'.  Ignored.\n");
-      else if (!isdigit(*s))
+      else if (!V_isdigit(*s))
 	fprintf(qh ferr, "qhull warning: no maximum roundoff given for option 'En'.  Ignored.\n");
       else {
 	qh DISTround= qh_strtod (s, &s);
@@ -557,7 +557,7 @@ void qh_initflags(char *command) {
         qh_option ("Halfspace", NULL, NULL);
       break;
     case 'R':
-      if (!isdigit(*s))
+      if (!V_isdigit(*s))
 	fprintf(qh ferr, "qhull warning: missing random perturbation for option 'Rn'.  Ignored\n");
       else {
 	qh RANDOMfactor= qh_strtod (s, &s);
@@ -566,7 +566,7 @@ void qh_initflags(char *command) {
       }
       break;
     case 'V':
-      if (!isdigit(*s) && *s != '-')
+      if (!V_isdigit(*s) && *s != '-')
 	fprintf(qh ferr, "qhull warning: missing visible distance for option 'Vn'.  Ignored\n");
       else {
 	qh MINvisible= qh_strtod (s, &s);
@@ -574,7 +574,7 @@ void qh_initflags(char *command) {
       }
       break;
     case 'U':
-      if (!isdigit(*s) && *s != '-')
+      if (!V_isdigit(*s) && *s != '-')
 	fprintf(qh ferr, "qhull warning: missing coplanar distance for option 'Un'.  Ignored\n");
       else {
 	qh MAXcoplanar= qh_strtod (s, &s);
@@ -584,7 +584,7 @@ void qh_initflags(char *command) {
     case 'W':
       if (*s == '-')
 	fprintf(qh ferr, "qhull warning: negative outside width for option 'Wn'.  Ignored.\n");
-      else if (!isdigit(*s))
+      else if (!V_isdigit(*s))
 	fprintf(qh ferr, "qhull warning: missing outside width for option 'Wn'.  Ignored\n");
       else {
 	qh MINoutside= qh_strtod (s, &s);
@@ -747,7 +747,7 @@ void qh_initflags(char *command) {
 	  qh PRINTspheres= True;
 	  break;
 	case 'D':
-	  if (!isdigit (*s))
+	  if (!V_isdigit (*s))
 	    ivp_message( "qhull input error: missing dimension for option 'GDn'\n");
 	  else {
 	    if (qh DROPdim >= 0)
@@ -798,7 +798,7 @@ void qh_initflags(char *command) {
           qh PRINTprecision= False;
           break;
 	case 'A':
-	  if (!isdigit (*s))
+	  if (!V_isdigit (*s))
 	    ivp_message( "qhull input error: missing facet count for keep area option 'PAn'\n");
 	  else {
   	    qh KEEParea= qh_strtol (s, &s);
@@ -807,7 +807,7 @@ void qh_initflags(char *command) {
           }
 	  break;
 	case 'F':
-	  if (!isdigit (*s))
+	  if (!V_isdigit (*s))
 	    ivp_message( "qhull input error: missing facet area for option 'PFn'\n");
 	  else {
   	    qh KEEPminArea= qh_strtod (s, &s);
@@ -816,7 +816,7 @@ void qh_initflags(char *command) {
           }
 	  break;
 	case 'M':
-	  if (!isdigit (*s))
+	  if (!V_isdigit (*s))
 	    ivp_message( "qhull input error: missing merge count for option 'PMn'\n");
 	  else {
   	    qh KEEPmerge= qh_strtol (s, &s);
@@ -951,7 +951,7 @@ void qh_initflags(char *command) {
 	  qh_option ("Q3-no-merge-vertices", NULL, NULL);
 	  qh MERGEvertices= False;
 	LABELcheckdigit:
-	  if (isdigit(*s)) 
+	  if (V_isdigit(*s)) 
 	    ivp_message( "qhull warning: can not follow '1', '2', or '3' with a digit.  '%c' skipped.\n",
 	             *s++);
 	  break;
@@ -995,7 +995,7 @@ void qh_initflags(char *command) {
  	  s= t;
 	  break;
 	case 'J':
-          if (!isdigit(*s) && *s != '-')
+          if (!V_isdigit(*s) && *s != '-')
    	    qh JOGGLEmax= 0.0;
 	  else {
  	    qh JOGGLEmax= (realT) qh_strtod (s, &s);
@@ -1003,7 +1003,7 @@ void qh_initflags(char *command) {
 	  }
 	  break;
 	case 'R':
-          if (!isdigit(*s) && *s != '-')
+          if (!V_isdigit(*s) && *s != '-')
 	    ivp_message( "qhull warning: missing random seed for option 'QRn'.  Ignored\n");
 	  else {
  	    qh ROTATErandom= i= qh_strtol(s, &s);
@@ -1038,7 +1038,7 @@ void qh_initflags(char *command) {
       break;
     case 'T':
       while (*s && !V_isspace(*s)) {
-	if (isdigit(*s) || *s == '-')
+	if (V_isdigit(*s) || *s == '-')
 	  qh IStracing= qh_strtol(s, &s);
 	else switch(*s++) {
 	case 'c':
@@ -1063,7 +1063,7 @@ void qh_initflags(char *command) {
 	  }
 	  break;
 	case 'C':
-	  if (!isdigit(*s))
+	  if (!V_isdigit(*s))
 	    ivp_message( "qhull warning: missing point id for cone for trace option 'TCn'.  Ignored\n");
 	  else {
 	    i= qh_strtol (s, &s);
@@ -1072,7 +1072,7 @@ void qh_initflags(char *command) {
           }
 	  break;
 	case 'F':
-	  if (!isdigit(*s))
+	  if (!V_isdigit(*s))
 	    ivp_message( "qhull warning: missing frequency count for trace option 'TFn'.  Ignored\n");
 	  else {
 	    qh REPORTfreq= qh_strtol (s, &s);
@@ -1124,7 +1124,7 @@ void qh_initflags(char *command) {
 	  }
 	  break;
 	case 'P':
-	  if (!isdigit(*s))
+	  if (!V_isdigit(*s))
 	    ivp_message( "qhull warning: missing point id for trace option 'TPn'.  Ignored\n");
 	  else {
 	    qh TRACEpoint= qh_strtol (s, &s);
@@ -1132,7 +1132,7 @@ void qh_initflags(char *command) {
           }
 	  break;
 	case 'M':
-	  if (!isdigit(*s))
+	  if (!V_isdigit(*s))
 	    ivp_message( "qhull warning: missing merge id for trace option 'TMn'.  Ignored\n");
 	  else {
 	    qh TRACEmerge= qh_strtol (s, &s);
@@ -1140,7 +1140,7 @@ void qh_initflags(char *command) {
           }
 	  break;
 	case 'R':
-	  if (!isdigit(*s))
+	  if (!V_isdigit(*s))
 	    ivp_message( "qhull warning: missing rerun count for trace option 'TRn'.  Ignored\n");
 	  else {
 	    qh RERUN= qh_strtol (s, &s);
@@ -1161,7 +1161,7 @@ void qh_initflags(char *command) {
           s= t;
 	  break;
 	case 'W':
-	  if (!isdigit(*s))
+	  if (!V_isdigit(*s))
 	    ivp_message( "qhull warning: missing max width for trace option 'TWn'.  Ignored\n");
 	  else {
  	    qh TRACEdist= (realT) qh_strtod (s, &s);
@@ -1648,7 +1648,7 @@ void qh_initthresholds(char *command) {
       s++;
       while (*s && !V_isspace(key= *s++)) {
 	if (key == 'd' || key == 'D') {
-	  if (!isdigit(*s)) {
+	  if (!V_isdigit(*s)) {
 	    fprintf(qh ferr, "qhull warning: no dimension given for Print option '%c' at: %s.  Ignored\n",
 		    key, s-1);
 	    continue;
@@ -1687,7 +1687,7 @@ void qh_initthresholds(char *command) {
 	}else if (key == 'b' && *s == 'b')
 	  s++;
 	else if (key == 'b' || key == 'B') {
-	  if (!isdigit(*s)) {
+	  if (!V_isdigit(*s)) {
 	    fprintf(qh ferr, "qhull warning: no dimension given for Qhull option %c.  Ignored\n",
 		    key);
 	    continue;

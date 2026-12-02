@@ -1,4 +1,4 @@
-//===== Copyright 1996-2005, Valve Corporation, All rights reserved. ======//
+//====== Copyright 1996-2005, Valve Corporation, All rights reserved. =======//
 //
 // Purpose: String Tools
 //
@@ -63,6 +63,8 @@
 #include <unistd.h>
 #include <stdlib.h>
 #define stricmp strcasecmp
+#define _strtoi64 strtoll
+#define _strtoui64 strtoull
 #elif _WIN32
 #include <direct.h>
 #if !defined( _X360 )
@@ -81,17 +83,22 @@
 #include <string.h>
 #include <stdlib.h>
 #include "tier1/utldict.h"
+#include "tier1/characterset.h"
+#include "tier1/utlstring.h"
+#include "tier1/fmtstr.h"
+
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
 #elif defined( _PS3 )
 #include "ps3_pathinfo.h"
 #include <cell/l10n.h> // for UCS-2 to UTF-8 conversion
 #endif
+
 #include "tier0/vprof.h"
 #include "tier0/memdbgon.h"
 
 #ifndef NDEBUG
-static volatile char const *pDebugString;
+static volatile const char *pDebugString;
 #define DEBUG_LINK_CHECK pDebugString = "tier1.lib built debug!"
 #else
 #define DEBUG_LINK_CHECK
@@ -101,7 +108,6 @@ void _V_memset (void *dest, int fill, int count)
 {
 	DEBUG_LINK_CHECK;
 	Assert( count >= 0 );
-	AssertValidWritePtr( dest, count );
 
 	memset(dest,fill,count);
 }
@@ -109,8 +115,6 @@ void _V_memset (void *dest, int fill, int count)
 void _V_memcpy (void *dest, const void *src, int count)
 {
 	Assert( count >= 0 );
-	AssertValidReadPtr( src, count );
-	AssertValidWritePtr( dest, count );
 
 	memcpy( dest, src, count );
 }
@@ -118,8 +122,6 @@ void _V_memcpy (void *dest, const void *src, int count)
 void _V_memmove(void *dest, const void *src, int count)
 {
 	Assert( count >= 0 );
-	AssertValidReadPtr( src, count );
-	AssertValidWritePtr( dest, count );
 
 	memmove( dest, src, count );
 }
@@ -128,39 +130,50 @@ int _V_memcmp (const void *m1, const void *m2, int count)
 {
 	DEBUG_LINK_CHECK;
 	Assert( count >= 0 );
-	AssertValidReadPtr( m1, count );
-	AssertValidReadPtr( m2, count );
 
 	return memcmp( m1, m2, count );
 }
 
 int	_V_strlen(const char *str)
 {
-	AssertValidStringPtr(str);
 #ifdef POSIX
 	if ( !str )
 		return 0;
 #endif
-	return strlen( str );
+	return ( int )strlen( str );
+}
+
+#ifdef OSX
+size_t strnlen( const char *s, size_t n )
+{
+	const char *p = (const char *)memchr( s, 0, n );
+	return (p ? p - s : n);
+}
+#endif
+
+int	_V_strnlen(const char *str, int count )
+{
+#ifdef POSIX
+	if ( !str )
+		return 0;
+#endif
+	return ( int )strnlen( str, count );
 }
 
 void _V_strcpy (char *dest, const char *src)
 {
 	DEBUG_LINK_CHECK;
-	AssertValidWritePtr(dest);
-	AssertValidStringPtr(src);
 
 	strcpy( dest, src );
 }
 
 int	_V_wcslen(const wchar_t *pwch)
 {
-	return wcslen( pwch );
+	return ( int )wcslen( pwch );
 }
 
 char *_V_strrchr(const char *s, char c)
 {
-	AssertValidStringPtr( s );
     int len = V_strlen(s);
     s += len;
     while (len--)
@@ -170,8 +183,6 @@ char *_V_strrchr(const char *s, char c)
 
 int _V_strcmp (const char *s1, const char *s2)
 {
-	AssertValidStringPtr( s1 );
-	AssertValidStringPtr( s2 );
 	VPROF_2( "V_strcmp", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED, false, BUDGETFLAG_ALL );
 
 	return strcmp( s1, s2 );
@@ -182,7 +193,7 @@ int _V_wcscmp (const wchar_t *s1, const wchar_t *s2)
 	while (1)
 	{
 		if (*s1 != *s2)
-			return -1;              // strings not equal    
+			return *s1 < *s2 ? -1 : 1; // strings not equal
 		if (!*s1)
 			return 0;               // strings are equal
 		s1++;
@@ -194,13 +205,19 @@ int _V_wcscmp (const wchar_t *s1, const wchar_t *s2)
 
 
 
-#define TOLOWERC( x )  (( ( x >= 'A' ) && ( x <= 'Z' ) )?( x + 32 ) : x )
 int	_V_stricmp( const char *s1, const char *s2 )
 {
 	VPROF_2( "V_stricmp", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED, false, BUDGETFLAG_ALL );
-#ifdef POSIX
-	if ( s1 == NULL && s2 == NULL )
+
+	// It is not uncommon to compare a string to itself. Since stricmp
+	// is expensive and pointer comparison is cheap, this simple test
+	// can save a lot of cycles, and cache pollution.
+	// This also implicitly does the s1 and s2 both equal to NULL check
+	// that the POSIX code used to have.
+	if ( s1 == s2 )
 		return 0;
+
+#ifdef POSIX
 	if ( s1 == NULL )
 		return -1;
 	if ( s2 == NULL )
@@ -224,8 +241,8 @@ int	_V_stricmp( const char *s1, const char *s2 )
 			{
 				return c1 - c2;
 			}
-			c1 = TOLOWERC( c1 );
-			c2 = TOLOWERC( c2 );
+			c1 = FastASCIIToLower( c1 );
+			c2 = FastASCIIToLower( c2 );
 			if ( c1 != c2 )
 			{
 				return c1 - c2;
@@ -243,8 +260,8 @@ int	_V_stricmp( const char *s1, const char *s2 )
 			{
 				return c1 - c2;
 			}
-			c1 = TOLOWERC( c1 );
-			c2 = TOLOWERC( c2 );
+			c1 = FastASCIIToLower( c1 );
+			c2 = FastASCIIToLower( c2 );
 			if ( c1 != c2 )
 			{
 				return c1 - c2;
@@ -261,6 +278,13 @@ int	_V_stricmp( const char *s1, const char *s2 )
 int	_V_stricmp_NegativeForUnequal( const char *s1, const char *s2 )
 {
 	VPROF_2( "V_stricmp", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED, false, BUDGETFLAG_ALL );
+
+	// It is not uncommon to compare a string to itself. Since stricmp
+	// is expensive and pointer comparison is cheap, this simple test
+	// can save a lot of cycles, and cache pollution.
+	if ( s1 == s2 )
+		return 0;
+
 	uint8 const *pS1 = ( uint8 const * ) s1;
 	uint8 const *pS2 = ( uint8 const * ) s2;
 	int iExactMatchResult = 1;
@@ -282,8 +306,8 @@ int	_V_stricmp_NegativeForUnequal( const char *s1, const char *s2 )
 				return -1;
 			}
 			iExactMatchResult = 0;
-			c1 = TOLOWERC( c1 );
-			c2 = TOLOWERC( c2 );
+			c1 = FastASCIIToLower( c1 );
+			c2 = FastASCIIToLower( c2 );
 			if ( c1 != c2 )
 			{
 				// strings are not equal
@@ -306,8 +330,8 @@ int	_V_stricmp_NegativeForUnequal( const char *s1, const char *s2 )
 				return -1;
 			}
 			iExactMatchResult = 0;
-			c1 = TOLOWERC( c1 );
-			c2 = TOLOWERC( c2 );
+			c1 = FastASCIIToLower( c1 );
+			c2 = FastASCIIToLower( c2 );
 			if ( c1 != c2 )
 			{
 				// strings are not equal
@@ -320,9 +344,6 @@ int	_V_stricmp_NegativeForUnequal( const char *s1, const char *s2 )
 
 char *_V_strstr( const char *s1, const char *search )
 {
-	AssertValidStringPtr( s1 );
-	AssertValidStringPtr( search );
-
 #if defined( _X360 )
 	return (char *)strstr( (char *)s1, search );
 #else
@@ -330,36 +351,29 @@ char *_V_strstr( const char *s1, const char *search )
 #endif
 }
 
-char *_V_strupr (char *start)
+char *_V_strupr( char *start )
 {
-	AssertValidStringPtr( start );
 	return strupr( start );
 }
 
-
-char *_V_strlower (char *start)
+char *_V_strlower( char *start )
 {
-	AssertValidStringPtr( start );
-	return strlwr(start);
+	return strlwr( start );
 }
 
-wchar_t *_V_wcsupr (const char* file, int line, wchar_t *start)
+wchar_t *_V_wcsupr (wchar_t *start)
 {
 	return _wcsupr( start );
 }
 
-
-wchar_t *_V_wcslower (const char* file, int line, wchar_t *start)
+wchar_t *_V_wcslower (wchar_t *start)
 {
-	return _wcslwr(start);
+	return _wcslwr( start );
 }
 
-
-int V_strncmp (const char *s1, const char *s2, int count)
+int V_strncmp(const char *s1, const char *s2, int count)
 {
 	Assert( count >= 0 );
-	AssertValidStringPtr( s1, count );
-	AssertValidStringPtr( s2, count );
 	VPROF_2( "V_strcmp", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED, false, BUDGETFLAG_ALL );
 
 	while ( count-- > 0 )
@@ -375,11 +389,9 @@ int V_strncmp (const char *s1, const char *s2, int count)
 	return 0; // count characters compared the same
 }
 
-
 char *V_strnlwr(char *s, size_t count)
 {
 	Assert( count >= 0 );
-	AssertValidStringPtr( s, count );
 
 	char* pRet = s;
 	if ( !s || !count )
@@ -402,8 +414,6 @@ char *V_strnlwr(char *s, size_t count)
 int V_strncasecmp (const char *s1, const char *s2, int n)
 {
 	Assert( n >= 0 );
-	AssertValidStringPtr( s1 );
-	AssertValidStringPtr( s2 );
 	VPROF_2( "V_strcmp", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED, false, BUDGETFLAG_ALL );
 	
 	while ( n-- > 0 )
@@ -429,8 +439,6 @@ int V_strncasecmp (const char *s1, const char *s2, int n)
 
 int V_strcasecmp( const char *s1, const char *s2 )
 {
-	AssertValidStringPtr( s1 );
-	AssertValidStringPtr( s2 );
 	VPROF_2( "V_strcmp", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED, false, BUDGETFLAG_ALL );
 
 	return V_stricmp( s1, s2 );
@@ -440,8 +448,6 @@ int V_strnicmp (const char *s1, const char *s2, int n)
 {
 	DEBUG_LINK_CHECK;
 	Assert( n >= 0 );
-	AssertValidStringPtr(s1);
-	AssertValidStringPtr(s2);
 
 	return V_strncasecmp( s1, s2, n );
 }
@@ -449,8 +455,6 @@ int V_strnicmp (const char *s1, const char *s2, int n)
 
 const char *StringAfterPrefix( const char *str, const char *prefix )
 {
-	AssertValidStringPtr( str );
-	AssertValidStringPtr( prefix );
 	do
 	{
 		if ( !*prefix )
@@ -462,8 +466,6 @@ const char *StringAfterPrefix( const char *str, const char *prefix )
 
 const char *StringAfterPrefixCaseSensitive( const char *str, const char *prefix )
 {
-	AssertValidStringPtr( str );
-	AssertValidStringPtr( prefix );
 	do
 	{
 		if ( !*prefix )
@@ -473,10 +475,75 @@ const char *StringAfterPrefixCaseSensitive( const char *str, const char *prefix 
 	return NULL;
 }
 
+
+int64 V_atoi64( const char *str )
+{
+	int64             val;
+	int64             sign;
+	int64             c;
+	
+	Assert( str );
+	if (*str == '-')
+	{
+		sign = -1;
+		str++;
+	}
+	else if (*str == '+')
+	{
+		sign = 1;
+		str++;
+	}
+	else
+	{
+		sign = 1;
+	}
+		
+	val = 0;
+
+//
+// check for hex
+//
+	if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X') )
+	{
+		str += 2;
+		while (1)
+		{
+			c = *str++;
+			if (c >= '0' && c <= '9')
+				val = (val<<4) + c - '0';
+			else if (c >= 'a' && c <= 'f')
+				val = (val<<4) + c - 'a' + 10;
+			else if (c >= 'A' && c <= 'F')
+				val = (val<<4) + c - 'A' + 10;
+			else
+				return val*sign;
+		}
+	}
+	
+//
+// check for character
+//
+	if (str[0] == '\'')
+	{
+		return sign * str[1];
+	}
+	
+//
+// assume decimal
+//
+	while (1)
+	{
+		c = *str++;
+		if (c <'0' || c > '9')
+			return val*sign;
+		val = val*10 + c - '0';
+	}
+	
+	return 0;
+}
+
 uint64 V_atoui64( const char *str )
 {
-	AssertValidStringPtr( str );
-
 	uint64             val;
 	uint64             c;
 
@@ -526,67 +593,6 @@ uint64 V_atoui64( const char *str )
 	return 0;
 }
 
-int64 V_atoi64( const char *str )
-{
-	AssertValidStringPtr( str );
-
-	int64             val;
-	int64             sign;
-	int64             c;
-	
-	Assert( str );
-	if (*str == '-')
-	{
-		sign = -1;
-		str++;
-	}
-	else
-		sign = 1;
-		
-	val = 0;
-
-//
-// check for hex
-//
-	if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X') )
-	{
-		str += 2;
-		while (1)
-		{
-			c = *str++;
-			if (c >= '0' && c <= '9')
-				val = (val<<4) + c - '0';
-			else if (c >= 'a' && c <= 'f')
-				val = (val<<4) + c - 'a' + 10;
-			else if (c >= 'A' && c <= 'F')
-				val = (val<<4) + c - 'A' + 10;
-			else
-				return val*sign;
-		}
-	}
-	
-//
-// check for character
-//
-	if (str[0] == '\'')
-	{
-		return sign * str[1];
-	}
-	
-//
-// assume decimal
-//
-	while (1)
-	{
-		c = *str++;
-		if (c <'0' || c > '9')
-			return val*sign;
-		val = val*10 + c - '0';
-	}
-	
-	return 0;
-}
-
 int V_atoi( const char *str )
 { 
 	return (int)V_atoi64( str );
@@ -594,8 +600,12 @@ int V_atoi( const char *str )
 
 float V_atof (const char *str)
 {
+	return (float)V_atod( str );
+}
+
+double V_atod(const char *str)
+{
 	DEBUG_LINK_CHECK;
-	AssertValidStringPtr( str );
 	double			val;
 	int             sign;
 	int             c;
@@ -606,8 +616,15 @@ float V_atof (const char *str)
 		sign = -1;
 		str++;
 	}
-	else
+	else if (*str == '+')
+	{
 		sign = 1;
+		str++;
+	}
+	else
+	{
+		sign = 1;
+	}
 		
 	val = 0;
 
@@ -650,12 +667,17 @@ float V_atof (const char *str)
 		c = *str++;
 		if (c == '.')
 		{
+			if ( decimal != -1 )
+			{
+				break;
+			}
+
 			decimal = total;
 			continue;
 		}
 		if (c <'0' || c > '9')
 		{
-			if ( c == 'e' )
+			if ( c == 'e' || c == 'E' )
 			{
 				exponent = V_atoi(str);
 			}
@@ -709,42 +731,82 @@ void V_normalizeFloatString( char* pFloat )
 
 }
 
-FORCEINLINE unsigned char tolower_fast(unsigned char c)
-{
-	if ( (c >= 'A') && (c <= 'Z') )
-		return c + ('a' - 'A');
-	return c;
-}
-
 //-----------------------------------------------------------------------------
 // Finds a string in another string with a case insensitive test
 //-----------------------------------------------------------------------------
-char const* V_stristr( char const* pStr, char const* pSearch )
+const char* V_stristr( const char* pStr, const char* pSearch )
 {
-	AssertValidStringPtr(pStr);
-	AssertValidStringPtr(pSearch);
-
+	Assert( pStr );
+	Assert( pSearch );
 	if (!pStr || !pSearch) 
 		return 0;
 
-	char const* pLetter = pStr;
+	const char* pLetter = pStr;
 
 	// Check the entire string
 	while (*pLetter != 0)
 	{
 		// Skip over non-matches
-		if (tolower_fast((unsigned char)*pLetter) == tolower_fast((unsigned char)*pSearch))
+		if ( FastASCIIToLower( *pLetter ) == FastASCIIToLower( *pSearch) )
 		{
 			// Check for match
-			char const* pMatch = pLetter + 1;
-			char const* pTest = pSearch + 1;
+			const char* pMatch = pLetter + 1;
+			const char* pTest = pSearch + 1;
 			while (*pTest != 0)
 			{
 				// We've run off the end; don't bother.
 				if (*pMatch == 0)
 					return 0;
 
-				if (tolower_fast((unsigned char)*pMatch) != tolower_fast((unsigned char)*pTest))
+				if ( FastASCIIToLower( *pMatch) != FastASCIIToLower( *pTest ) )
+					break;
+
+				++pMatch;
+				++pTest;
+			}
+
+			// Found a match!
+			if ( *pTest == 0 )
+				return pLetter;
+		}
+
+		++pLetter;
+	}
+
+	return 0;
+}
+
+char* V_stristr( char* pStr, const char* pSearch )
+{
+	return (char*)V_stristr( (const char*)pStr, pSearch );
+}
+
+const wchar_t* V_wcsistr( const wchar_t* pStr, const wchar_t* pSearch )
+{
+	Assert(pStr);
+	Assert(pSearch);
+
+	if (!pStr || !pSearch) 
+		return 0;
+
+	wchar_t const* pLetter = pStr;
+
+	// Check the entire string
+	while (*pLetter != 0)
+	{
+		// Skip over non-matches
+		if (towlower((wchar_t)*pLetter) == towlower((wchar_t)*pSearch))
+		{
+			// Check for match
+			wchar_t const* pMatch = pLetter + 1;
+			wchar_t const* pTest = pSearch + 1;
+			while (*pTest != 0)
+			{
+				// We've run off the end; don't bother.
+				if (*pMatch == 0)
+					return 0;
+
+				if (towlower((wchar_t)*pMatch) != towlower((wchar_t)*pTest))
 					break;
 
 				++pMatch;
@@ -762,26 +824,22 @@ char const* V_stristr( char const* pStr, char const* pSearch )
 	return 0;
 }
 
-char* V_stristr( char* pStr, char const* pSearch )
+wchar_t* V_wcsistr( wchar_t* pStr, const wchar_t* pSearch )
 {
-	AssertValidStringPtr( pStr );
-	AssertValidStringPtr( pSearch );
-
-	return (char*)V_stristr( (char const*)pStr, pSearch );
+	return (wchar_t*)V_wcsistr( (wchar_t const*)pStr, pSearch );
 }
 
 //-----------------------------------------------------------------------------
 // Finds a string in another string with a case insensitive test w/ length validation
 //-----------------------------------------------------------------------------
-char const* V_strnistr( char const* pStr, char const* pSearch, int n )
+const char* V_strnistr( const char* pStr, const char* pSearch, int n )
 {
-	AssertValidStringPtr(pStr);
-	AssertValidStringPtr(pSearch);
-
+	Assert( pStr );
+	Assert( pSearch );
 	if (!pStr || !pSearch) 
 		return 0;
 
-	char const* pLetter = pStr;
+	const char* pLetter = pStr;
 
 	// Check the entire string
 	while (*pLetter != 0)
@@ -790,13 +848,13 @@ char const* V_strnistr( char const* pStr, char const* pSearch, int n )
 			return 0;
 
 		// Skip over non-matches
-		if (tolower_fast(*pLetter) == tolower_fast(*pSearch))
+		if (FastASCIIToLower(*pLetter) == FastASCIIToLower(*pSearch))
 		{
 			int n1 = n - 1;
 
 			// Check for match
-			char const* pMatch = pLetter + 1;
-			char const* pTest = pSearch + 1;
+			const char* pMatch = pLetter + 1;
+			const char* pTest = pSearch + 1;
 			while (*pTest != 0)
 			{
 				if ( n1 <= 0 )
@@ -806,7 +864,7 @@ char const* V_strnistr( char const* pStr, char const* pSearch, int n )
 				if (*pMatch == 0)
 					return 0;
 
-				if (tolower_fast(*pMatch) != tolower_fast(*pTest))
+				if (FastASCIIToLower(*pMatch) != FastASCIIToLower(*pTest))
 					break;
 
 				++pMatch;
@@ -828,8 +886,8 @@ char const* V_strnistr( char const* pStr, char const* pSearch, int n )
 
 const char* V_strnchr( const char* pStr, char c, int n )
 {
-	char const* pLetter = pStr;
-	char const* pLast = pStr + n;
+	const char* pLetter = pStr;
+	const char* pLast = pStr + n;
 
 	// Check the entire string
 	while ( (pLetter < pLast) && (*pLetter != 0) )
@@ -843,26 +901,45 @@ const char* V_strnchr( const char* pStr, char c, int n )
 
 
 
-void V_strncpy( char *pDest, char const *pSrc, int maxLen )
+void V_strncpy( char *pDest, const char *pSrc, int maxLen )
 {
-	Assert( maxLen >= 0 );
-	AssertValidWritePtr( pDest, maxLen );
-	AssertValidStringPtr( pSrc );
-
+	Assert( maxLen >= sizeof( *pDest ) );
 	DEBUG_LINK_CHECK;
 
-	strncpy( pDest, pSrc, maxLen );
-	if ( maxLen > 0 )
+	// NOTE: Never never use strncpy! Here's what it actually does, which is not what we want!
+
+	// (from MSDN)
+	// The strncpy function copies the initial count characters of strSource to strDest
+	// and returns strDest. If count is less than or equal to the length of strSource, 
+	// a null character is not appended automatically to the copied string. If count 
+	// is greater than the length of strSource, the destination string is padded with 
+	// null characters up to length count. The behavior of strncpy is undefined 
+	// if the source and destination strings overlap.
+	// strncpy( pDest, pSrc, maxLen );
+
+	// FIXME: This could be optimized to do copies a dword at a time maybe?
+	char *pLast = pDest + maxLen - 1;
+	while ( (pDest < pLast) && (*pSrc != 0) )
 	{
-		pDest[maxLen-1] = 0;
+		*pDest = *pSrc;
+		++pDest; ++pSrc;
 	}
+	*pDest = 0;
 }
 
-void V_wcsncpy( wchar_t *pDest, wchar_t const *pSrc, int maxLenInBytes )
+// warning C6053: Call to 'wcsncpy' might not zero-terminate string 'pDest'
+// warning C6059: Incorrect length parameter in call to 'strncat'. Pass the number of remaining characters, not the buffer size of 'argument 1'
+// warning C6386: Buffer overrun: accessing 'argument 1', the writable size is 'destBufferSize' bytes, but '1000' bytes might be written
+// These warnings were investigated through code inspection and writing of tests and they are
+// believed to all be spurious.
+#ifdef _PREFAST_
+#pragma warning( push )
+#pragma warning( disable : 6053 6059 6386 )
+#endif
+
+void V_wcsncpy( OUT_Z_BYTECAP(maxLenInBytes) wchar_t *pDest, wchar_t const *pSrc, int maxLenInBytes )
 {
-	Assert( maxLenInBytes >= 0 );
-	AssertValidWritePtr( pDest, maxLenInBytes );
-	AssertValidReadPtr( pSrc );
+	Assert( maxLenInBytes >= sizeof( *pDest ) );
 
 	int maxLen = maxLenInBytes / sizeof(wchar_t);
 
@@ -873,13 +950,14 @@ void V_wcsncpy( wchar_t *pDest, wchar_t const *pSrc, int maxLenInBytes )
 	}
 }
 
-
-
-int V_snwprintf( wchar_t *pDest, int maxLenInNumWideCharacters, const wchar_t *pFormat, ... )
+#ifdef _PREFAST_
+// Suppress warnings about _vsnwprintf and _vsnprintf not zero-terminating the buffers.
+// We explicitly null-terminate in the cases that matter.
+#pragma warning( disable : 6053 )
+#endif
+int V_snwprintf( OUT_Z_CAP(maxLenInNumWideCharacters) wchar_t *pDest, int maxLenInNumWideCharacters, PRINTF_FORMAT_STRING const wchar_t *pFormat, ... )
 {
 	Assert( maxLenInNumWideCharacters >= 0 );
-	AssertValidWritePtr( pDest, maxLenInNumWideCharacters );
-	AssertValidReadPtr( pFormat );
 
 	va_list marker;
 
@@ -894,10 +972,12 @@ int V_snwprintf( wchar_t *pDest, int maxLenInNumWideCharacters, const wchar_t *p
 	va_end( marker );
 
 	// Len < 0 represents an overflow
+	// Len == maxLen represents exactly fitting with no NULL termination
+	//	Len can be > maxLen on Linux systems when the output was truncated
 	if ( ( len < 0 ) ||
 		 ( maxLenInNumWideCharacters > 0 && len >= maxLenInNumWideCharacters ) )
 	{
-		len = maxLenInNumWideCharacters;
+		len = maxLenInNumWideCharacters - 1;
 		pDest[maxLenInNumWideCharacters-1] = 0;
 	}
 	
@@ -905,11 +985,35 @@ int V_snwprintf( wchar_t *pDest, int maxLenInNumWideCharacters, const wchar_t *p
 }
 
 
+int V_vsnwprintf( OUT_Z_CAP(maxLenInChars) wchar_t *pDest, int maxLenInChars, PRINTF_FORMAT_STRING const wchar_t *pFormat, va_list params )
+{
+	Assert( maxLenInChars >= 0 );
+	AssertValidWritePtr( pDest, maxLenInChars );
+	AssertValidReadPtr( pFormat );
+
+#ifdef _WIN32
+	int len = _vsnwprintf( pDest, maxLenInChars, pFormat, params );
+#elif POSIX
+	int len = vswprintf( pDest, maxLenInChars, pFormat, params );
+#else
+#error "define vsnwprintf type."
+#endif
+
+	// Len < 0 represents an overflow
+	if ( ( len < 0 ) ||
+		 ( maxLenInChars > 0 && len >= maxLenInChars ) )
+	{
+		len = maxLenInChars - 1;
+		pDest[maxLenInChars-1] = 0;
+	}
+
+	return len;
+}
+
+
 int V_snprintf( char *pDest, int maxLen, char const *pFormat, ... )
 {
-	Assert( maxLen >= 0 );
-	AssertValidWritePtr( pDest, maxLen );
-	AssertValidStringPtr( pFormat );
+	Assert( maxLen > 0 );
 
 	va_list marker;
 
@@ -924,9 +1028,11 @@ int V_snprintf( char *pDest, int maxLen, char const *pFormat, ... )
 	va_end( marker );
 
 	// Len < 0 represents an overflow
-	if( len < 0 )
+	// Len == maxLen represents exactly fitting with no NULL termination
+	if ( ( len < 0 ) ||
+		 ( maxLen > 0 && len >= maxLen ) )
 	{
-		len = maxLen;
+		len = maxLen - 1;
 		pDest[maxLen-1] = 0;
 	}
 
@@ -934,17 +1040,16 @@ int V_snprintf( char *pDest, int maxLen, char const *pFormat, ... )
 }
 
 
-int V_vsnprintf( char *pDest, int maxLen, char const *pFormat, va_list params )
+int V_vsnprintf( char *pDest, int maxLen, const char *pFormat, va_list params )
 {
 	Assert( maxLen > 0 );
-	AssertValidWritePtr( pDest, maxLen );
-	AssertValidStringPtr( pFormat );
 
 	int len = _vsnprintf( pDest, maxLen, pFormat, params );
 
-	if( len < 0 )
+	if ( ( len < 0 ) ||
+		 ( maxLen > 0 && len >= maxLen ) )
 	{
-		len = maxLen;
+		len = maxLen - 1;
 		pDest[maxLen-1] = 0;
 	}
 
@@ -955,25 +1060,23 @@ int V_vsnprintf( char *pDest, int maxLen, char const *pFormat, va_list params )
 int V_vsnprintfRet( char *pDest, int maxLen, const char *pFormat, va_list params, bool *pbTruncated )
 {
 	Assert( maxLen > 0 );
-	AssertValidWritePtr( pDest, maxLen );
-	AssertValidStringPtr( pFormat );
 
 	int len = _vsnprintf( pDest, maxLen, pFormat, params );
 
+	bool bTruncated = ( len < 0 ) || ( len >= maxLen );
 	if ( pbTruncated )
 	{
-		*pbTruncated = len < 0;
+		*pbTruncated = bTruncated;
 	}
 
-	if( len < 0 )
+	if( bTruncated && maxLen > 0 )
 	{
-		len = maxLen;
+		len = maxLen - 1;
 		pDest[maxLen-1] = 0;
 	}
 
 	return len;
 }
-
 
 
 //-----------------------------------------------------------------------------
@@ -985,24 +1088,22 @@ int V_vsnprintfRet( char *pDest, int maxLen, const char *pFormat, va_list params
 //			max_chars_to_copy - COPY_ALL_CHARACTERS in pSrc or max # to copy
 // Output : char * the copied buffer
 //-----------------------------------------------------------------------------
-char *V_strncat(char *pDest, const char *pSrc, size_t maxLenInBytes, int max_chars_to_copy )
+char *V_strncat( char *pDest, const char *pSrc, size_t maxLenInBytes, int nMaxCharsToCopy )
 {
 	DEBUG_LINK_CHECK;
 	size_t charstocopy = (size_t)0;
 
-	Assert( maxLenInBytes >= 0 );
-	AssertValidStringPtr( pDest);
-	AssertValidStringPtr( pSrc );
+	Assert( nMaxCharsToCopy >= 0 || nMaxCharsToCopy == COPY_ALL_CHARACTERS );
 	
-	size_t len = strlen(pDest);
-	size_t srclen = strlen( pSrc );
-	if ( max_chars_to_copy <= COPY_ALL_CHARACTERS )
+	size_t len = V_strlen(pDest);
+	size_t srclen = V_strlen( pSrc );
+	if ( nMaxCharsToCopy == COPY_ALL_CHARACTERS )
 	{
 		charstocopy = srclen;
 	}
 	else
 	{
-		charstocopy = (size_t)MIN( max_chars_to_copy, (int)srclen );
+		charstocopy = MIN( nMaxCharsToCopy, (int)srclen );
 	}
 
 	if ( len + charstocopy >= maxLenInBytes )
@@ -1010,11 +1111,15 @@ char *V_strncat(char *pDest, const char *pSrc, size_t maxLenInBytes, int max_cha
 		charstocopy = maxLenInBytes - len - 1;
 	}
 
-	if ( (ptrdiff_t)charstocopy <= 0 )
+	// charstocopy can end up negative if you fill a buffer and then pass in a smaller
+	// buffer size. Yes, this actually happens.
+	// Cast to ptrdiff_t is necessary in order to check for negative (size_t is unsigned)
+	if ( charstocopy <= 0 )
 	{
 		return pDest;
 	}
 
+	ANALYZE_SUPPRESS( 6059 ); // warning C6059: : Incorrect length parameter in call to 'strncat'. Pass the number of remaining characters, not the buffer size of 'argument 1'
 	char *pOut = strncat( pDest, pSrc, charstocopy );
 	pOut[maxLenInBytes-1] = 0;
 	return pOut;
@@ -1029,7 +1134,7 @@ char *V_strncat(char *pDest, const char *pSrc, size_t maxLenInBytes, int max_cha
 //			max_chars_to_copy - COPY_ALL_CHARACTERS in pSrc or max # to copy
 // Output : char * the copied buffer
 //-----------------------------------------------------------------------------
-wchar_t *V_wcsncat( wchar_t *pDest, const wchar_t *pSrc, int maxLenInBytes, int max_chars_to_copy )
+wchar_t *V_wcsncat( INOUT_Z_BYTECAP(maxLenInBytes) wchar_t *pDest, const wchar_t *pSrc, int maxLenInBytes, int nMaxCharsToCopy )
 {
 	DEBUG_LINK_CHECK;
 	size_t charstocopy = (size_t)0;
@@ -1040,13 +1145,13 @@ wchar_t *V_wcsncat( wchar_t *pDest, const wchar_t *pSrc, int maxLenInBytes, int 
 
 	size_t len = wcslen(pDest);
 	size_t srclen = wcslen( pSrc );
-	if ( max_chars_to_copy <= COPY_ALL_CHARACTERS )
+	if ( nMaxCharsToCopy <= COPY_ALL_CHARACTERS )
 	{
 		charstocopy = srclen;
 	}
 	else
 	{
-		charstocopy = (size_t)MIN( max_chars_to_copy, (int)srclen );
+		charstocopy = (size_t)MIN( nMaxCharsToCopy, (int)srclen );
 	}
 
 	if ( len + charstocopy >= (size_t)maxLenInCharacters )
@@ -1170,72 +1275,75 @@ char *V_pretifymem( float value, int digitsafterdecimal /*= 2*/, bool usebinaryo
 // Input  : value -		Value to convert
 // Output : Pointer to a static buffer containing the output
 //-----------------------------------------------------------------------------
-#define NUM_PRETIFYNUM_BUFFERS 8
-char *V_pretifynum( int64 value )
+#define NUM_PRETIFYNUM_BUFFERS 8 // Must be a power of two
+char *V_pretifynum( int64 inputValue )
 {
 	static char output[ NUM_PRETIFYMEM_BUFFERS ][ 32 ];
 	static int  current;
 
-	char *out = output[ current ];
+	// Point to the output buffer.
+	char * const out = output[ current ];
+	// Track the output buffer end for easy calculation of bytes-remaining.
+	const char* const outEnd = out + sizeof( output[ current ] );
+
+	// Point to the current output location in the output buffer.
+	char *pchRender = out;
+	// Move to the next output pointer.
 	current = ( current + 1 ) & ( NUM_PRETIFYMEM_BUFFERS -1 );
 
 	*out = 0;
 
-	// Render the leading -, if necessary
-	if ( value < 0 )
+	// In order to handle the most-negative int64 we need to negate it
+	// into a uint64.
+	uint64 value;
+	// Render the leading minus sign, if necessary
+	if ( inputValue < 0 )
 	{
-		char *pchRender = out + V_strlen( out );
 		V_snprintf( pchRender, 32, "-" );
-		value = -value;
+		value = (uint64)-inputValue;
+		// Advance our output pointer.
+		pchRender += V_strlen( pchRender );
 	}
-
-	// Render quadrillions
-	if ( value >= 1000000000000ll )
-	{
-		char *pchRender = out + V_strlen( out );
-		V_snprintf( pchRender, 32, "%d,", ( int ) ( value / 1000000000000ll ) );
-	}
-
-	// Render trillions
-	if ( value >= 1000000000000ll )
-	{
-		char *pchRender = out + V_strlen( out );
-		V_snprintf( pchRender, 32, "%d,", ( int ) ( value / 1000000000000ll ) );
-	}
-
-	// Render billions
-	if ( value >= 1000000000 )
-	{
-		char *pchRender = out + V_strlen( out );
-		V_snprintf( pchRender, 32, "%d,", ( int ) ( value / 1000000000 ) );
-	}
-
-	// Render millions
-	if ( value >= 1000000 )
-	{
-		char *pchRender = out + V_strlen( out );
-		if ( value >= 1000000000 )
-			V_snprintf( pchRender, 32, "%03d,", ( int ) ( value / 1000000 ) % 1000 );
-		else
-			V_snprintf( pchRender, 32, "%d,", ( int ) ( value / 1000000 ) % 1000 );
-	}
-
-	// Render thousands
-	if ( value >= 1000 )
-	{
-		char *pchRender = out + V_strlen( out );
-		if ( value >= 1000000 )
-			V_snprintf( pchRender, 32, "%03d,", ( int ) ( value / 1000 ) % 1000 );
-		else
-			V_snprintf( pchRender, 32, "%d,", ( int ) ( value / 1000 ) % 1000 );
-	}
-
-	// Render units
-	char *pchRender = out + V_strlen( out );
-	if ( value > 1000 )
-		V_snprintf( pchRender, 32, "%03d", ( int ) ( value % 1000 ) );
 	else
-		V_snprintf( pchRender, 32, "%d", ( int ) ( value % 1000 ) );
+	{
+		value = (uint64)inputValue;
+	}
+
+	// Now let's find out how big our number is. The largest number we can fit
+	// into 63 bits is about 9.2e18. So, there could potentially be six
+	// three-digit groups.
+
+	// We need the initial value of 'divisor' to be big enough to divide our
+	// number down to 1-999 range.
+	uint64 divisor = 1;
+	// Loop more than six times to avoid integer overflow.
+	for ( int i = 0; i < 6; ++i )
+	{
+		// If our divisor is already big enough then stop.
+		if ( value < divisor * 1000 )
+			break;
+
+		divisor *= 1000;
+	}
+
+	// Print the leading batch of one to three digits.
+	int toPrint = value / divisor;
+	V_snprintf( pchRender, outEnd - pchRender, "%d", toPrint );
+
+	for (;;)
+	{
+		// Advance our output pointer.
+		pchRender += V_strlen( pchRender );
+		// Adjust our value to be printed and our divisor.
+		value -= toPrint * divisor;
+		divisor /= 1000;
+		if ( !divisor )
+			break;
+
+		// The remaining blocks of digits always include a comma and three digits.
+		toPrint = value / divisor;
+		V_snprintf( pchRender, outEnd - pchRender, ",%03d", toPrint );
+	}
 
 	return out;
 }
@@ -1292,7 +1400,7 @@ int _V_UnicodeToUTF8( const wchar_t *pUnicode, char *pUTF8, int cubDestSizeInByt
 int _V_UCS2ToUnicode( const ucs2 *pUCS2, wchar_t *pUnicode, int cubDestSizeInBytes )
 {
 	Assert( cubDestSizeInBytes >= sizeof( *pUnicode ) );
-
+	
 	pUnicode[0] = 0;
 #ifdef _WIN32
 	int cchResult = V_wcslen( pUCS2 );
@@ -1330,7 +1438,7 @@ int _V_UCS2ToUnicode( const ucs2 *pUCS2, wchar_t *pUnicode, int cubDestSizeInByt
 //-----------------------------------------------------------------------------
 int _V_UnicodeToUCS2( const wchar_t *pUnicode, int cubSrcInBytes, char *pUCS2, int cubDestSizeInBytes )
 {
-	// TODO: MACMERGE: Figure out how to convert from 2-byte Win32 wchars to platform wchar_t type that can be 4 bytes
+	 // TODO: MACMERGE: Figure out how to convert from 2-byte Win32 wchars to platform wchar_t type that can be 4 bytes
 #if defined( _WIN32 ) || defined( _PS3 )
 	// Figure out which buffer is smaller and convert from bytes to character
 	// counts.
@@ -1358,7 +1466,7 @@ int _V_UnicodeToUCS2( const wchar_t *pUnicode, int cubSrcInBytes, char *pUCS2, i
 			cchResult = cubSrcInBytes / sizeof( wchar_t );
 	}
 #else
-#error Must be implemented for this platform
+	#error Must be implemented for this platform
 #endif
 	return cchResult;	
 }
@@ -1376,34 +1484,14 @@ int _V_UCS2ToUTF8( const ucs2 *pUCS2, char *pUTF8, int cubDestSizeInBytes )
 #elif defined(POSIX)
 	iconv_t conv_t = iconv_open( "UTF-8", "UCS-2LE" );
 	size_t cchResult = -1;
-
-	// pUCS2 will be null-terminated so use that to work out the input
-	// buffer size. Note that we shouldn't assume iconv will stop when it
-	// finds a zero, and nLenUnicde should be given in bytes, so we multiply
-	// it by sizeof( ucs2 ) at the end.
-	size_t nLenUnicde = 0;
-	while ( pUCS2[nLenUnicde] )
-	{
-		++nLenUnicde;
-	}
-	nLenUnicde *= sizeof( ucs2 );
-
-	// Calculate number of bytes we want iconv to write, leaving space
-	// for the null-terminator
-	size_t nMaxUTF8 = cubDestSizeInBytes - 1;
+	size_t nLenUnicde = cubDestSizeInBytes;
+	size_t nMaxUTF8 = cubDestSizeInBytes;
 	char *pIn = (char *)pUCS2;
 	char *pOut = (char *)pUTF8;
 	if ( conv_t > 0 )
 	{
 		cchResult = 0;
-		const size_t nBytesToWrite = nMaxUTF8;
 		cchResult = iconv( conv_t, &pIn, &nLenUnicde, &pOut, &nMaxUTF8 );
-
-		// Calculate how many bytes were actually written and use that to
-		// null-terminate our output string.
-		const size_t nBytesWritten = nBytesToWrite - nMaxUTF8;
-		pUTF8[nBytesWritten] = 0;
-
 		iconv_close( conv_t );
 		if ( (int)cchResult < 0 )
 			cchResult = 0;
@@ -1489,7 +1577,7 @@ static unsigned char V_nibble( char c )
 //			*out - 
 //			maxoutputbytes - 
 //-----------------------------------------------------------------------------
-void V_hextobinary( char const *in, int numchars, byte *out, int maxoutputbytes )
+void V_hextobinary( const char *in, int numchars, byte *out, int maxoutputbytes )
 {
 	int len = V_strlen( in );
 	numchars = MIN( len, numchars );
@@ -1622,6 +1710,61 @@ void V_StripTrailingSlash( char *ppath )
 
 //-----------------------------------------------------------------------------
 // Purpose: 
+// Input  : *ppline - 
+//-----------------------------------------------------------------------------
+void V_StripTrailingWhitespace( char *ppline )
+{
+	Assert( ppline );
+
+	int len = V_strlen( ppline );
+	while ( len > 0 )
+	{
+		if ( !V_isspace( ppline[ len - 1 ] ) )
+			break;
+		ppline[ len - 1 ] = 0;
+		len--;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+// Input  : *ppline - 
+//-----------------------------------------------------------------------------
+void V_StripLeadingWhitespace( char *ppline )
+{
+	Assert( ppline );
+
+	// Skip past initial whitespace
+	int skip = 0;
+	while( V_isspace( ppline[ skip ] ) )
+		skip++;
+	// Shuffle the rest of the string back (including the NULL-terminator)
+	if ( skip )
+	{
+		while( ( ppline[0] = ppline[skip] ) != 0 )
+			ppline++;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+// Input  : *ppline - 
+//-----------------------------------------------------------------------------
+void V_StripSurroundingQuotes( char *ppline )
+{
+	Assert( ppline );
+
+	int len = V_strlen( ppline ) - 2;
+	if ( ( ppline[0] == '"' ) && ( len >= 0 ) && ( ppline[len+1] == '"' ) )
+	{
+		for ( int i = 0; i < len; i++ )
+			ppline[i] = ppline[i+1];
+		ppline[len] = 0;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
 // Input  : *in - 
 //			*out - 
 //			outSize - 
@@ -1690,7 +1833,7 @@ void V_DefaultExtension( char *path, const char *extension, int pathStringLength
 	if ( extension[0] != '.' )
 	{
 		pTemp[0] = '.';
-		Q_strncpy( &pTemp[1], extension, sizeof(pTemp) - 1 );
+		V_strncpy( &pTemp[1], extension, sizeof(pTemp) - 1 );
 		extension = pTemp;
 	}
 	V_strncat( path, extension, pathStringLength, COPY_ALL_CHARACTERS );
@@ -1705,7 +1848,19 @@ void V_DefaultExtension( char *path, const char *extension, int pathStringLength
 void V_SetExtension( char *path, const char *extension, int pathStringLength )
 {
 	V_StripExtension( path, path, pathStringLength );
-	V_DefaultExtension( path, extension, pathStringLength );
+
+	// This fails if the filename has multiple extensions (i.e. "filename.360.vtex_c").
+	//V_DefaultExtension( path, extension, pathStringLength );
+
+	// Concatenate the desired extension
+	char pTemp[MAX_PATH];
+	if ( extension[0] != '.' )
+	{
+		pTemp[0] = '.';
+		V_strncpy( &pTemp[1], extension, sizeof(pTemp) - 1 );
+		extension = pTemp;
+	}
+	V_strncat( path, extension, pathStringLength, COPY_ALL_CHARACTERS );
 }
 
 //-----------------------------------------------------------------------------
@@ -1774,6 +1929,21 @@ void V_FixDoubleSlashes( char *pStr )
 			--len;
 		}
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Check if 2 paths are the same, works if slashes are different.
+//-----------------------------------------------------------------------------
+bool V_PathsMatch( const char *pPath1, const char *pPath2)
+{
+	char pPath1Fixed[MAX_PATH];
+	V_strcpy_safe( pPath1Fixed, pPath1 );
+	char pPath2Fixed[MAX_PATH];
+	V_strcpy_safe( pPath2Fixed, pPath2 );
+	V_FixSlashes( pPath1Fixed, '/' );
+	V_FixSlashes( pPath2Fixed, '/' );
+
+	return ( V_stricmp( pPath1Fixed, pPath2Fixed ) == 0 );
 }
 
 //-----------------------------------------------------------------------------
@@ -1925,18 +2095,36 @@ void V_ExtractFileExtension( const char *path, char *dest, int destSize )
 //-----------------------------------------------------------------------------
 // Purpose: Returns a pointer to the file extension within a file name string
 // Input:	in - file name 
+// Output:	pointer to beginning of extension (after the "."), or ""
+//				if there is no extension
+//-----------------------------------------------------------------------------
+const char *V_GetFileExtensionSafe( const char *path )
+{
+	const char *pExt = V_GetFileExtension( path );
+	if ( pExt == NULL )
+		return "";
+	else
+		return pExt;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Returns a pointer to the file extension within a file name string
+// Input:	in - file name 
 // Output:	pointer to beginning of extension (after the "."), or NULL
 //				if there is no extension
 //-----------------------------------------------------------------------------
-const char * V_GetFileExtension( const char * path )
+const char *V_GetFileExtension( const char *path )
 {
-	const char    *src;
+	int len = V_strlen( path );
+	if ( len <= 1 )
+		return NULL;
 
-	src = path + strlen(path) - 1;
+	const char *src = path + len - 1;
 
-//
-// back up until a . or the start
-//
+	//
+	// back up until a . or the start
+	//
 	while (src != path && *(src-1) != '.' )
 		src--;
 
@@ -1949,32 +2137,20 @@ const char * V_GetFileExtension( const char * path )
 	return src;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Returns a pointer to the filename part of a path string
-// Input:	in - file name 
-// Output:	pointer to beginning of filename (after the "/"). If there were no /, 
-//          output is identical to input
-//-----------------------------------------------------------------------------
-const char *V_GetFileName( const char *pPath )
-{
-	if ( !pPath || !pPath[0] )
-		return pPath;
-
-	const char *pSrc;
-	pSrc = pPath + strlen( pPath ) - 1;
-
-	// back up until a / or the start
-	while ( pSrc > pPath && !PATHSEPARATOR( *( pSrc-1 ) ) )
-		--pSrc;
-
-	return pSrc;
-}
-
 bool V_RemoveDotSlashes( char *pFilename, char separator )
 {
 	// Remove '//' or '\\'
 	char *pIn = pFilename;
 	char *pOut = pFilename;
+
+	// (But skip a leading separator, for leading \\'s in network paths)
+	if ( *pIn && PATHSEPARATOR( *pIn ) )
+	{
+		*pOut = *pIn;
+		++pIn;
+		++pOut;
+	}
+
 	bool bPrevPathSep = false;
 	while ( *pIn )
 	{
@@ -2009,7 +2185,7 @@ bool V_RemoveDotSlashes( char *pFilename, char separator )
 	*pOut = 0;
 
 	// Get rid of a trailing "/." (needless).
-	int len = strlen( pFilename );
+	int len = V_strlen( pFilename );
 	if ( len > 2 && pFilename[len-1] == '.' && PATHSEPARATOR( pFilename[len-2] ) )
 	{
 		pFilename[len-2] = 0;
@@ -2057,21 +2233,26 @@ bool V_RemoveDotSlashes( char *pFilename, char separator )
 }
 
 
-void V_AppendSlash( char *pStr, int strSize )
+void V_AppendSlash( char *pStr, int strSize, char separator )
 {
 	int len = V_strlen( pStr );
 	if ( len > 0 && !PATHSEPARATOR(pStr[len-1]) )
 	{
 		if ( len+1 >= strSize )
-			Error( "V_AppendSlash: ran out of space on %s.", pStr );
+			Plat_FatalError( "V_AppendSlash: ran out of space on %s.", pStr );
 		
-		pStr[len] = CORRECT_PATH_SEPARATOR;
+		pStr[len] = separator;
 		pStr[len+1] = 0;
 	}
 }
 
 
-void V_MakeAbsolutePath( char *pOut, int outLen, const char *pPath, const char *pStartingDir )
+#if defined(_MSC_VER) && _MSC_VER >= 1900
+bool
+#else
+void
+#endif
+V_MakeAbsolutePath( char *pOut, int outLen, const char *pPath, const char *pStartingDir )
 {
 	if ( V_IsAbsolutePath( pPath ) )
 	{
@@ -2094,7 +2275,7 @@ void V_MakeAbsolutePath( char *pOut, int outLen, const char *pPath, const char *
 #else
 			{
 				if ( !_getcwd( pOut, outLen ) )
-					Error( "V_MakeAbsolutePath: _getcwd failed." );
+					Plat_FatalError( "V_MakeAbsolutePath: _getcwd failed." );
 			}
 #endif
 
@@ -2110,10 +2291,19 @@ void V_MakeAbsolutePath( char *pOut, int outLen, const char *pPath, const char *
 		V_strncat( pOut, pPath, outLen, COPY_ALL_CHARACTERS );
 	}
 
-	if ( !V_RemoveDotSlashes( pOut ) )
-		Error( "V_MakeAbsolutePath: tried to \"..\" past the root." );
+	V_FixSlashes(pOut);
 
-	V_FixSlashes( pOut );
+	bool bRet = true;
+	if (!V_RemoveDotSlashes(pOut))
+	{
+		V_strncpy(pOut, pPath, outLen);
+		V_FixSlashes(pOut);
+		bRet = false;
+	}
+
+#if defined(_MSC_VER) && _MSC_VER >= 1900
+	return bRet;
+#endif
 }
 
 
@@ -2198,24 +2388,82 @@ bool V_MakeRelativePath( const char *pFullPath, const char *pDirectory, char *pR
 }
 
 
+int LengthOfMatchingPaths( char const *pFilenamePath, char const *pMatchPath )
+{
+	char const *pStartPath = pFilenamePath;
+	char const *pLastSeparator = pFilenamePath - 1;
+	for(;;)
+	{
+		char c0 = pFilenamePath[0];
+		char c1 = pMatchPath[0];
+		
+		c0 = ( c0 == INCORRECT_PATH_SEPARATOR ) ? CORRECT_PATH_SEPARATOR : FastASCIIToUpper( c0 );
+		c1 = ( c1 == INCORRECT_PATH_SEPARATOR ) ? CORRECT_PATH_SEPARATOR : FastASCIIToUpper( c1 );
+		
+		if ( strchr( CHARACTERS_WHICH_SEPARATE_DIRECTORY_COMPONENTS_IN_PATHNAMES, c0 ) && 
+			 ( ( c0 == c1 ) || ( c1 == 0 ) ) )
+		{
+			pLastSeparator = pFilenamePath;
+		}
+
+		if ( c0 != c1 )
+			return 1 + ( pLastSeparator - pStartPath );
+
+		if (  c0 == 0 ) 
+		{
+			return pFilenamePath - pStartPath;				// whole string matched
+		}
+
+			 
+
+		++pFilenamePath;
+		++pMatchPath;
+	}
+}
+
+
+
 //-----------------------------------------------------------------------------
 // small helper function shared by lots of modules
 //-----------------------------------------------------------------------------
 bool V_IsAbsolutePath( const char *pStr )
 {
+	if ( !( pStr[0] && pStr[1] ) )
+		return false;
+	
+#if defined( PLATFORM_WINDOWS )
+	bool bIsAbsolute = ( pStr[0] && pStr[1] == ':' ) || 
+	  ( ( pStr[0] == '/' || pStr[0] == '\\' ) && ( pStr[1] == '/' || pStr[1] == '\\' ) );
+#else
 	bool bIsAbsolute = ( pStr[0] && pStr[1] == ':' ) || pStr[0] == '/' || pStr[0] == '\\';
+#endif
+
 	if ( IsX360() && !bIsAbsolute )
 	{
 		bIsAbsolute = ( V_stristr( pStr, ":" ) != NULL );
 	}
+	
 	return bIsAbsolute;
 }
 
+//-----------------------------------------------------------------------------
+// Fixes up a file name, replacing ' ' with '_'
+//-----------------------------------------------------------------------------
+void V_FixupPathSpaceToUnderscore( char *pPath )
+{
+	for ( ; *pPath; pPath++ )
+	{
+		if( *pPath == ' ' )
+		{
+			*pPath = '_';
+		}
+	}
+}
 
 //-----------------------------------------------------------------------------
 // Fixes up a file name, removing dot slashes, fixing slashes, converting to lowercase, etc.
 //-----------------------------------------------------------------------------
-void V_FixupPathName( char *pOut, size_t nOutLen, const char *pPath )
+void V_FixupPathName( char *pOut, int nOutLen, const char *pPath )
 {
 	V_strncpy( pOut, pPath, nOutLen );
 	V_FixSlashes( pOut );
@@ -2262,8 +2510,8 @@ bool V_StrSubst(
 	bool bCaseSensitive
 	)
 {
-	int replaceFromLen = strlen( pMatch );
-	int replaceToLen = strlen( pReplaceWith );
+	int replaceFromLen = V_strlen( pMatch );
+	int replaceToLen = V_strlen( pReplaceWith );
 
 	const char *pInStart = pIn;
 	char *pOutPos = pOut;
@@ -2273,7 +2521,7 @@ bool V_StrSubst(
 	{
 		int nRemainingOut = outLen - (pOutPos - pOut);
 
-		const char *pTestPos = ( bCaseSensitive ? strstr( pInStart, pMatch ) : V_stristr( pInStart, pMatch ) );
+		const char *pTestPos = ( bCaseSensitive ? V_strstr( pInStart, pMatch ) : V_stristr( pInStart, pMatch ) );
 		if ( pTestPos )
 		{
 			// Found an occurence of pMatch. First, copy whatever leads up to the string.
@@ -2285,7 +2533,7 @@ bool V_StrSubst(
 			if ( copyLen > nRemainingOut-1 )
 				return false;
 
-			pOutPos += strlen( pOutPos );
+			pOutPos += V_strlen( pOutPos );
 			nRemainingOut = outLen - (pOutPos - pOut);
 
 			// Now add the replacement string.
@@ -2298,7 +2546,7 @@ bool V_StrSubst(
 		else
 		{
 			// We're at the end of pIn. Copy whatever remains and get out.
-			int copyLen = strlen( pInStart );
+			int copyLen = V_strlen( pInStart );
 			V_strncpy( pOutPos, pInStart, nRemainingOut );
 			return ( copyLen <= nRemainingOut-1 );
 		}
@@ -2310,9 +2558,9 @@ char* AllocString( const char *pStr, int nMaxChars )
 {
 	int allocLen;
 	if ( nMaxChars == -1 )
-		allocLen = strlen( pStr ) + 1;
+		allocLen = V_strlen( pStr ) + 1;
 	else
-		allocLen = MIN( (int)strlen(pStr), nMaxChars ) + 1;
+		allocLen = MIN( V_strlen(pStr), nMaxChars ) + 1;
 
 	char *pOut = new char[allocLen];
 	V_strncpy( pOut, pStr, allocLen );
@@ -2324,6 +2572,10 @@ char* AllocString( const char *pStr, int nMaxChars )
 
 void V_SplitString2( const char *pString, const char **pSeparators, int nSeparators, CUtlVector<char*> &outStrings )
 {
+	// We must pass in an empty outStrings buffer or call outStrings.PurgeAndDeleteElements between
+	// calls.
+	Assert( outStrings.Count() == 0 );
+	// This will make outStrings empty but it will not free any memory that the elements were pointing to.
 	outStrings.Purge();
 	const char *pCurPos = pString;
 	while ( 1 )
@@ -2343,7 +2595,7 @@ void V_SplitString2( const char *pString, const char **pSeparators, int nSeparat
 		if ( pFirstSeparator )
 		{
 			// Split on this separator and continue on.
-			int separatorLen = strlen( pSeparators[iFirstSeparator] );
+			int separatorLen = V_strlen( pSeparators[iFirstSeparator] );
 			if ( pFirstSeparator > pCurPos )
 			{
 				outStrings.AddToTail( AllocString( pCurPos, pFirstSeparator-pCurPos ) );
@@ -2354,7 +2606,7 @@ void V_SplitString2( const char *pString, const char **pSeparators, int nSeparat
 		else
 		{
 			// Copy the rest of the string
-			if ( strlen( pCurPos ) )
+			if ( V_strlen( pCurPos ) )
 			{
 				outStrings.AddToTail( AllocString( pCurPos, -1 ) );
 			}
@@ -2369,6 +2621,113 @@ void V_SplitString( const char *pString, const char *pSeparator, CUtlVector<char
 	V_SplitString2( pString, &pSeparator, 1, outStrings );
 }
 
+void V_SplitString2(const char *pString, const char * const *pSeparators, int nSeparators, CUtlVector<CUtlString> &outStrings, bool bIncludeEmptyStrings)
+{
+	outStrings.Purge();
+	const char *pCurPos = pString;
+	for (;;)
+	{
+		int iFirstSeparator = -1;
+		const char *pFirstSeparator = 0;
+		for (int i = 0; i < nSeparators; i++)
+		{
+			const char *pTest = V_stristr_fast(pCurPos, pSeparators[i]);
+			if (pTest && (!pFirstSeparator || pTest < pFirstSeparator))
+			{
+				iFirstSeparator = i;
+				pFirstSeparator = pTest;
+			}
+		}
+
+		if (pFirstSeparator)
+		{
+			// Split on this separator and continue on.
+			int separatorLen = (int)strlen(pSeparators[iFirstSeparator]);
+			if (pFirstSeparator > pCurPos || (pFirstSeparator == pCurPos && bIncludeEmptyStrings))
+			{
+				outStrings[outStrings.AddToTail()].SetDirect(pCurPos, (int)(pFirstSeparator - pCurPos));
+			}
+
+			pCurPos = pFirstSeparator + separatorLen;
+		}
+		else
+		{
+			// Copy the rest of the string, if there's anything there
+			if (pCurPos[0] != 0)
+			{
+				outStrings[outStrings.AddToTail()].Set(pCurPos);
+			}
+			return;
+		}
+	}
+}
+
+void V_SplitString(const char *pString, const char *pSeparator, CUtlVector<CUtlString> &outStrings, bool bIncludeEmptyStrings)
+{
+	V_SplitString2(pString, &pSeparator, 1, outStrings, bIncludeEmptyStrings);
+}
+
+
+wchar_t* AllocWString( const wchar_t *pStr, int nMaxChars )
+{
+	int allocLen;
+	if ( nMaxChars == -1 )
+		allocLen = V_wcslen( pStr ) + 1;
+	else
+		allocLen = MIN( (int)V_wcslen(pStr), nMaxChars ) + 1;
+
+	wchar_t *pOut = new wchar_t[allocLen];
+	V_wcsncpy( pOut, pStr, allocLen * sizeof(wchar_t) );
+	return pOut;
+}
+
+
+void V_SplitWString2( const wchar_t *pString, const wchar_t **pSeparators, int nSeparators, CUtlVector<wchar_t*> &outStrings )
+{
+	outStrings.Purge();
+	const wchar_t *pCurPos = pString;
+	while ( 1 )
+	{
+		int iFirstSeparator = -1;
+		const wchar_t *pFirstSeparator = 0;
+		for ( int i=0; i < nSeparators; i++ )
+		{
+			const wchar_t *pTest = V_wcsistr( pCurPos, pSeparators[i] );
+			if ( pTest && (!pFirstSeparator || pTest < pFirstSeparator) )
+			{
+				iFirstSeparator = i;
+				pFirstSeparator = pTest;
+			}
+		}
+
+		if ( pFirstSeparator )
+		{
+			// Split on this separator and continue on.
+			int separatorLen = V_wcslen( pSeparators[iFirstSeparator] );
+			if ( pFirstSeparator > pCurPos )
+			{
+				outStrings.AddToTail( AllocWString( pCurPos, pFirstSeparator-pCurPos ) );
+			}
+
+			pCurPos = pFirstSeparator + separatorLen;
+		}
+		else
+		{
+			// Copy the rest of the string
+			if ( V_wcslen( pCurPos ) )
+			{
+				outStrings.AddToTail( AllocWString( pCurPos, -1 ) );
+			}
+			return;
+		}
+	}
+}
+
+
+void V_SplitWString( const wchar_t *pString, const wchar_t *pSeparator, CUtlVector<wchar_t*> &outStrings )
+{
+	V_SplitWString2( pString, &pSeparator, 1, outStrings );
+}
 
 
 bool V_GetCurrentDirectory( char *pOut, int maxLen )
@@ -2402,7 +2761,7 @@ void V_StrSlice( const char *pStr, int firstChar, int lastCharNonInclusive, char
 	if ( outSize == 0 )
 		return;
 	
-	int length = strlen( pStr );
+	int length = V_strlen( pStr );
 
 	// Fixup the string indices.
 	if ( firstChar < 0 )
@@ -2460,44 +2819,91 @@ void V_StrLeft( const char *pStr, int nChars, char *pOut, int outSize )
 
 void V_StrRight( const char *pStr, int nChars, char *pOut, int outSize )
 {
-	int len = strlen( pStr );
+	int len = V_strlen( pStr );
 	if ( nChars >= len )
 	{
 		V_strncpy( pOut, pStr, outSize );
 	}
 	else
 	{
-		V_StrSlice( pStr, -nChars, strlen( pStr ), pOut, outSize );
+		V_StrSlice( pStr, -nChars, V_strlen( pStr ), pOut, outSize );
 	}
 }
 
 //-----------------------------------------------------------------------------
 // Convert multibyte to wchar + back
 //-----------------------------------------------------------------------------
-void V_strtowcs( const char *pString, int nInSize, wchar_t *pWString, int nOutSize )
+void V_strtowcs( const char *pString, int nInSize, wchar_t *pWString, int nOutSizeInBytes )
 {
+	Assert( nOutSizeInBytes >= sizeof(pWString[0]) );
 #ifdef _WIN32
-	if ( !MultiByteToWideChar( CP_UTF8, 0, pString, nInSize, pWString, nOutSize ) )
+	int nOutSizeInChars = nOutSizeInBytes / sizeof(pWString[0]);
+	int result = MultiByteToWideChar( CP_UTF8, 0, pString, nInSize, pWString, nOutSizeInChars );
+	// If the string completely fails to fit then MultiByteToWideChar will return 0.
+	// If the string exactly fits but with no room for a null-terminator then MultiByteToWideChar
+	// will happily fill the buffer and omit the null-terminator, returning nOutSizeInChars.
+	// Either way we need to return an empty string rather than a bogus and possibly not
+	// null-terminated result.
+	if ( result <= 0 || result >= nOutSizeInChars )
 	{
-		*pWString = L'\0';
+		// If nInSize includes the null-terminator then a result of nOutSizeInChars is
+		// legal. We check this by seeing if the last character in the output buffer is
+		// a zero.
+		if ( result == nOutSizeInChars && pWString[ nOutSizeInChars - 1 ] == 0)
+		{
+			// We're okay! Do nothing.
+		}
+		else
+		{
+			// The string completely to fit. Null-terminate the buffer.
+			*pWString = L'\0';
+		}
+	}
+	else
+	{
+		// We have successfully converted our string. Now we need to null-terminate it, because
+		// MultiByteToWideChar will only do that if nInSize includes the source null-terminator!
+		pWString[ result ] = 0;
 	}
 #elif POSIX
-	if ( mbstowcs( pWString, pString, nOutSize / sizeof(wchar_t) ) <= 0 )
+	if ( mbstowcs( pWString, pString, nOutSizeInBytes / sizeof(pWString[0]) ) <= 0 )
 	{
 		*pWString = 0;
 	}
 #endif
 }
 
-void V_wcstostr( const wchar_t *pWString, int nInSize, char *pString, int nOutSize )
+void V_wcstostr( const wchar_t *pWString, int nInSize, char *pString, int nOutSizeInChars )
 {
 #ifdef _WIN32
-	if ( !WideCharToMultiByte( CP_UTF8, 0, pWString, nInSize, pString, nOutSize, NULL, NULL ) )
+	int result = WideCharToMultiByte( CP_UTF8, 0, pWString, nInSize, pString, nOutSizeInChars, NULL, NULL );
+	// If the string completely fails to fit then MultiByteToWideChar will return 0.
+	// If the string exactly fits but with no room for a null-terminator then MultiByteToWideChar
+	// will happily fill the buffer and omit the null-terminator, returning nOutSizeInChars.
+	// Either way we need to return an empty string rather than a bogus and possibly not
+	// null-terminated result.
+	if ( result <= 0 || result >= nOutSizeInChars )
 	{
-		*pString = '\0';
+		// If nInSize includes the null-terminator then a result of nOutSizeInChars is
+		// legal. We check this by seeing if the last character in the output buffer is
+		// a zero.
+		if ( result == nOutSizeInChars && pWString[ nOutSizeInChars - 1 ] == 0)
+		{
+			// We're okay! Do nothing.
+		}
+		else
+		{
+			*pString = '\0';
+		}
+	}
+	else
+	{
+		// We have successfully converted our string. Now we need to null-terminate it, because
+		// MultiByteToWideChar will only do that if nInSize includes the source null-terminator!
+		pString[ result ] = '\0';
 	}
 #elif POSIX
-	if ( wcstombs( pString, pWString, nOutSize ) <= 0 )
+	if ( wcstombs( pString, pWString, nOutSizeInChars ) <= 0 )
 	{
 		*pString = '\0';
 	}
@@ -2512,14 +2918,14 @@ void V_wcstostr( const wchar_t *pWString, int nInSize, char *pString, int nOutSi
 
 static char s_BackSlashMap[]="\tt\nn\rr\"\"\\\\";
 
-char *V_AddBackSlashesToSpecialChars( char const *pSrc )
+char *V_AddBackSlashesToSpecialChars( const char *pSrc )
 {
 	// first, count how much space we are going to need
 	int nSpaceNeeded = 0;
-	for( char const *pScan = pSrc; *pScan; pScan++ )
+	for( const char *pScan = pSrc; *pScan; pScan++ )
 	{
 		nSpaceNeeded++;
-		for(char const *pCharSet=s_BackSlashMap; *pCharSet; pCharSet += 2 )
+		for(const char *pCharSet=s_BackSlashMap; *pCharSet; pCharSet += 2 )
 		{
 			if ( *pCharSet == *pScan )
 				nSpaceNeeded++;								// we need to store a bakslash
@@ -2528,10 +2934,10 @@ char *V_AddBackSlashesToSpecialChars( char const *pSrc )
 	char *pRet = new char[ nSpaceNeeded + 1 ];				// +1 for null
 	char *pOut = pRet;
 	
-	for( char const *pScan = pSrc; *pScan; pScan++ )
+	for( const char *pScan = pSrc; *pScan; pScan++ )
 	{
 		bool bIsSpecial = false;
-		for(char const *pCharSet=s_BackSlashMap; *pCharSet; pCharSet += 2 )
+		for(const char *pCharSet=s_BackSlashMap; *pCharSet; pCharSet += 2 )
 		{
 			if ( *pCharSet == *pScan )
 			{
@@ -2550,12 +2956,12 @@ char *V_AddBackSlashesToSpecialChars( char const *pSrc )
 	return pRet;
 }
 
-void V_StringToIntArray( int *pVector, int count, const char *pString )
+int V_StringToIntArray( int *pVector, int count, const char *pString )
 {
 	char *pstr, *pfront, tempString[128];
 	int	j;
 
-	Q_strncpy( tempString, pString, sizeof(tempString) );
+	V_strncpy( tempString, pString, sizeof(tempString) );
 	pstr = pfront = tempString;
 
 	for ( j = 0; j < count; j++ )			// lifted from pr_edict.c
@@ -2570,20 +2976,66 @@ void V_StringToIntArray( int *pVector, int count, const char *pString )
 		pfront = pstr;
 	}
 
+	int nFound = j + 1;
+
 	for ( j++; j < count; j++ )
 	{
 		pVector[j] = 0;
 	}
+
+	return nFound;
+}
+
+int V_StringToFloatArray( float *pVector, int count, const char *pString )
+{
+	char *pstr, *pfront, tempString[128];
+	int	j;
+
+	V_strncpy( tempString, pString, sizeof(tempString) );
+	pstr = pfront = tempString;
+
+	for ( j = 0; j < count; j++ )			// lifted from pr_edict.c
+	{
+		pVector[j] = atof( pfront );
+
+		// skip any leading whitespace
+		while ( *pstr && *pstr <= ' ' )
+			pstr++;
+
+		// skip to next whitespace
+		while ( *pstr && *pstr > ' ' )
+			pstr++;
+
+		if (!*pstr)
+			break;
+
+		pstr++;
+		pfront = pstr;
+	}
+
+	int nFound = j + 1;
+
+	for ( j++; j < count; j++ )
+	{
+		pVector[j] = 0;
+	}
+
+	return nFound;
+}
+
+void V_StringToVector( float *pVector, const char *pString )
+{
+	V_StringToFloatArray( pVector, 3, pString );
 }
 
 void V_StringToColor32( color32 *color, const char *pString )
 {
 	int tmp[4];
-	V_StringToIntArray( tmp, 4, pString );
+	int nCount = V_StringToIntArray( tmp, 4, pString );
 	color->r = tmp[0];
 	color->g = tmp[1];
 	color->b = tmp[2];
-	color->a = tmp[3];
+	color->a = ( nCount == 4 ) ? tmp[3] : 255;
 }
 
 
@@ -2634,7 +3086,7 @@ void CopyMemory3D( void *pDest, void const *pSrc,
 				} while( --nRowCtr );
 				pSrcAdr += nSrcBytesPerSlice;
 				pDestAdr += nDestBytesPerSlice;
-			} while( nNumSlices-- );
+			} while( --nNumSlices );
 		}
 	}
 }
@@ -2654,6 +3106,181 @@ void V_TranslateLineFeedsToUnix( char *pStr )
 	*pOut = 0;
 }
 
+// Returns true if additional data is waiting to be processed on this line
+bool V_TokenWaiting( const char *buffer )
+{
+	const char *p = buffer;
+	while ( *p && *p != '\n' )
+	{
+		if ( !V_isspace( *p ) || V_isalnum( *p ) )
+			return true;
+		p++;
+	}
+
+	return false;
+}
+
+// If pBreakCharacters == NULL, then the tokenizer will split tokens at the following characters:
+//    { } ( ) ' : 
+const char *V_ParseToken( const char *pStrIn, char *pToken, int bufsize, bool *pbOverflowed /*= NULL*/, struct characterset_t *pTokenBreakCharacters /*= NULL*/ )
+{
+	if ( pbOverflowed )
+	{
+		*pbOverflowed = false;
+	}
+	
+	int maxpos = bufsize - 1;
+	unsigned char    c;
+	int             len;
+	characterset_t	*breaks = pTokenBreakCharacters;
+	if ( !breaks )
+	{
+		static bool built = false;
+		static characterset_t s_BreakSetIncludingColons;
+		if ( !built )
+		{
+			built = true;
+			CharacterSetBuild( &s_BreakSetIncludingColons, "{}()':" );
+		}
+		breaks = &s_BreakSetIncludingColons; 
+	}
+
+	len = 0;
+	pToken[0] = 0;
+
+	if (!pStrIn)
+		return NULL;
+	if ( maxpos <= 0 )
+		return pStrIn;
+
+	// skip whitespace
+skipwhite:
+	while ( (c = *pStrIn) <= ' ')
+	{
+		if (c == 0)
+			return NULL; // end of file;
+		pStrIn++;
+	}
+
+	// skip // comments
+	if (c=='/' && pStrIn[1] == '/')
+	{
+		while (*pStrIn && *pStrIn != '\n')
+			pStrIn++;
+		goto skipwhite;
+	}
+
+
+	// handle quoted strings specially
+	if (c == '\"')
+	{
+		pStrIn++;
+		while ( 1 )
+		{
+			c = *pStrIn++;
+			if (c=='\"' || !c)
+			{
+				pToken[len] = 0;
+				return pStrIn;
+			}
+			pToken[len] = c;
+			len++;
+
+			// Got to last valid spot
+			if ( len >= maxpos )
+			{
+				if ( pbOverflowed )
+				{
+					*pbOverflowed = true;
+				}
+				pToken[ len ] = 0;
+				while ( 1 )
+				{
+					c = *pStrIn++;
+					if ( c == '\"' || !c )
+						break;
+				}
+
+				return pStrIn;
+			}
+		}
+	}
+
+	// parse single characters
+	if ( IN_CHARACTERSET( *breaks, c ) )
+	{
+		pToken[len] = c;
+		len++;
+		pToken[len] = 0;
+		return pStrIn+1;
+	}
+
+	// parse a regular word
+	do
+	{
+		pToken[len] = c;
+		pStrIn++;
+		len++;
+		c = *pStrIn;
+		if ( IN_CHARACTERSET( *breaks, c ) )
+			break;
+
+		if ( len >= maxpos )
+		{
+			if ( pbOverflowed )
+			{
+				*pbOverflowed = true;
+			}
+			break;
+		}
+	} while (c>32);
+
+	pToken[len] = 0;
+	return pStrIn;	
+}
+
+// Parses a single line, does not trim any whitespace from start or end.  Does not include the final '\n'.
+// NOTE: This function has not been rigorously tested!!!
+char const *V_ParseLine( char const *pStrIn, char *pToken, int bufsize, bool *pbOverflowed /*= NULL*/ )
+{
+	if ( pbOverflowed )
+	{
+		*pbOverflowed = false;
+	}
+
+	int maxpos = bufsize - 1;
+	int             len;
+
+	len = 0;
+	pToken[0] = 0;
+
+	if (!pStrIn)
+		return NULL;
+	if ( maxpos <= 0 )
+		return pStrIn;
+
+	while ( *pStrIn && *pStrIn != '\n')
+	{
+		pToken[ len++ ] = *pStrIn++; 
+		if ( len >= maxpos )
+		{
+			if ( pbOverflowed )
+			{
+				*pbOverflowed = true;
+			}
+			return NULL;
+		}
+	}
+
+	pToken[len] = 0;
+
+	if ( *pStrIn == 0 )
+		return NULL;
+
+	return pStrIn + 1;	
+}
+
+	
 static char s_hex[16] = {'0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F'};
 
 int HexToValue( char hex )
@@ -2786,7 +3413,7 @@ bool AsianWordWrap::CanBreakRepeated( wchar_t wcCandidate )
 	return true;
 }
 
-#if defined ( _PS3 ) || defined ( POSIX )
+#if defined( _PS3 ) || defined( LINUX )
 inline int __cdecl iswascii(wchar_t c) { return ((unsigned)(c) < 0x80); } // not defined in wctype.h on the PS3
 #endif
 
@@ -2837,3 +3464,1788 @@ int isbreakablewspace( wchar_t ch )
 	// 0x00a0 and 0x202f are the wide and narrow non-breaking space UTF-16 values, respectively
 	return ch != 0x00a0 && ch != 0x202f && iswspace(ch);
 }
+
+bool V_StringMatchesPattern( const char* pszSource, const char* pszPattern, int nFlags /*= 0 */ )
+{
+	bool bExact = true;
+	while( 1 )
+	{
+		if ( ( *pszPattern ) == 0 )
+		{
+			return ( (*pszSource ) == 0 );
+		}
+
+		if ( ( *pszPattern ) == '*' )
+		{
+			pszPattern++;
+
+			if ( ( *pszPattern ) == 0 )
+			{
+				return true;
+			}
+
+			bExact = false;
+			continue;
+		}
+
+		int nLength = 0;
+
+		while( ( *pszPattern ) != '*' && ( *pszPattern ) != 0 )
+		{
+			nLength++;
+			pszPattern++;
+		}
+
+		while( 1 )
+		{
+			const char *pszStartPattern = pszPattern - nLength;
+			const char *pszSearch = pszSource;
+
+			for( int i = 0; i < nLength; i++, pszSearch++, pszStartPattern++ )
+			{
+				if ( ( *pszSearch ) == 0 )
+				{
+					return false;
+				}
+
+				if ( ( *pszSearch ) != ( *pszStartPattern ) )
+				{
+					break;
+				}
+			}
+
+			if ( pszSearch - pszSource == nLength )
+			{
+				break;
+			}
+
+			if ( bExact == true )
+			{
+				return false;
+			}
+
+			if ( ( nFlags & PATTERN_DIRECTORY ) != 0 )
+			{
+				if ( ( *pszPattern ) != '/' && ( *pszSource ) == '/' )
+				{
+					return false;
+				}
+			}
+
+			pszSource++;
+		}
+
+		pszSource += nLength;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Helper for converting a numeric value to a hex digit, value should be 0-15.
+//-----------------------------------------------------------------------------
+char cIntToHexDigit( int nValue )
+{
+	Assert( nValue >= 0 && nValue <= 15 );
+	return "0123456789ABCDEF"[ nValue & 15 ];
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Helper for converting a hex char value to numeric, return -1 if the char
+//          is not a valid hex digit.
+//-----------------------------------------------------------------------------
+int iHexCharToInt( char cValue )
+{
+	int32 iValue = cValue;
+	if ( (uint32)( iValue - '0' ) < 10 )
+		return iValue - '0';
+
+	iValue |= 0x20;
+	if ( (uint32)( iValue - 'a' ) < 6 )
+		return iValue - 'a' + 10;
+
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Internal implementation of encode, works in the strict RFC manner, or
+//          with spaces turned to + like HTML form encoding.
+//-----------------------------------------------------------------------------
+void Q_URLEncodeInternal( char *pchDest, int nDestLen, const char *pchSource, int nSourceLen, bool bUsePlusForSpace )
+{
+	if ( nDestLen < 3*nSourceLen )
+	{
+		pchDest[0] = '\0';
+		AssertMsg( false, "Target buffer for Q_URLEncode needs to be 3 times larger than source to guarantee enough space\n" );
+		return;
+	}
+
+	int iDestPos = 0;
+	for ( int i=0; i < nSourceLen; ++i )
+	{
+		// We allow only a-z, A-Z, 0-9, period, underscore, and hyphen to pass through unescaped.
+		// These are the characters allowed by both the original RFC 1738 and the latest RFC 3986.
+		// Current specs also allow '~', but that is forbidden under original RFC 1738.
+		if ( !( pchSource[i] >= 'a' && pchSource[i] <= 'z' ) && !( pchSource[i] >= 'A' && pchSource[i] <= 'Z' ) && !(pchSource[i] >= '0' && pchSource[i] <= '9' )
+			&& pchSource[i] != '-' && pchSource[i] != '_' && pchSource[i] != '.'	
+			)
+		{
+			if ( bUsePlusForSpace && pchSource[i] == ' ' )
+			{
+				pchDest[iDestPos++] = '+';
+			}
+			else
+			{
+				pchDest[iDestPos++] = '%';
+				uint8 iValue = pchSource[i];
+				if ( iValue == 0 )
+				{
+					pchDest[iDestPos++] = '0';
+					pchDest[iDestPos++] = '0';
+				}
+				else
+				{
+					char cHexDigit1 = cIntToHexDigit( iValue % 16 );
+					iValue /= 16;
+					char cHexDigit2 = cIntToHexDigit( iValue );
+					pchDest[iDestPos++] = cHexDigit2;
+					pchDest[iDestPos++] = cHexDigit1;
+				}
+			}
+		}
+		else
+		{
+			pchDest[iDestPos++] = pchSource[i];
+		}
+	}
+
+	// Null terminate
+	pchDest[iDestPos++] = 0;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Internal implementation of decode, works in the strict RFC manner, or
+//          with spaces turned to + like HTML form encoding.
+//
+//			Returns the amount of space used in the output buffer.
+//-----------------------------------------------------------------------------
+size_t Q_URLDecodeInternal( char *pchDecodeDest, int nDecodeDestLen, const char *pchEncodedSource, int nEncodedSourceLen, bool bUsePlusForSpace )
+{
+	if ( nDecodeDestLen < nEncodedSourceLen )
+	{
+		AssertMsg( false, "Q_URLDecode needs a dest buffer at least as large as the source" );
+		return 0;
+	}
+
+	int iDestPos = 0;
+	for( int i=0; i < nEncodedSourceLen; ++i )
+	{
+		if ( bUsePlusForSpace && pchEncodedSource[i] == '+' )
+		{
+			pchDecodeDest[ iDestPos++ ] = ' ';
+		}
+		else if ( pchEncodedSource[i] == '%' )
+		{
+			// Percent signifies an encoded value, look ahead for the hex code, convert to numeric, and use that
+
+			// First make sure we have 2 more chars
+			if ( i < nEncodedSourceLen - 2 )
+			{
+				char cHexDigit1 = pchEncodedSource[i+1];
+				char cHexDigit2 = pchEncodedSource[i+2];
+
+				// Turn the chars into a hex value, if they are not valid, then we'll
+				// just place the % and the following two chars direct into the string,
+				// even though this really shouldn't happen, who knows what bad clients
+				// may do with encoding.
+				bool bValid = false;
+				int iValue = iHexCharToInt( cHexDigit1 );
+				if ( iValue != -1 )
+				{
+					iValue *= 16;
+					int iValue2 = iHexCharToInt( cHexDigit2 );
+					if ( iValue2 != -1 )
+					{
+						iValue += iValue2;
+						pchDecodeDest[ iDestPos++ ] = iValue;
+						bValid = true;
+					}
+				}
+
+				if ( !bValid )
+				{
+					pchDecodeDest[ iDestPos++ ] = '%';
+					pchDecodeDest[ iDestPos++ ] = cHexDigit1;
+					pchDecodeDest[ iDestPos++ ] = cHexDigit2;
+				}
+			}
+
+			// Skip ahead
+			i += 2;
+		}
+		else
+		{
+			pchDecodeDest[ iDestPos++ ] = pchEncodedSource[i];
+		}
+	}
+
+	// We may not have extra room to NULL terminate, since this can be used on raw data, but if we do
+	// go ahead and do it as this can avoid bugs.
+	if ( iDestPos < nDecodeDestLen )
+	{
+		pchDecodeDest[iDestPos] = 0;
+	}
+
+	return (size_t)iDestPos;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Encodes a string (or binary data) from URL encoding format, see rfc1738 section 2.2.  
+//          This version of the call isn't a strict RFC implementation, but uses + for space as is
+//          the standard in HTML form encoding, despite it not being part of the RFC.
+//
+//          Dest buffer should be at least as large as source buffer to guarantee room for decode.
+//-----------------------------------------------------------------------------
+void Q_URLEncode( char *pchDest, int nDestLen, const char *pchSource, int nSourceLen )
+{
+	return Q_URLEncodeInternal( pchDest, nDestLen, pchSource, nSourceLen, true );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Decodes a string (or binary data) from URL encoding format, see rfc1738 section 2.2.  
+//          This version of the call isn't a strict RFC implementation, but uses + for space as is
+//          the standard in HTML form encoding, despite it not being part of the RFC.
+//
+//          Dest buffer should be at least as large as source buffer to guarantee room for decode.
+//			Dest buffer being the same as the source buffer (decode in-place) is explicitly allowed.
+//-----------------------------------------------------------------------------
+size_t Q_URLDecode( char *pchDecodeDest, int nDecodeDestLen, const char *pchEncodedSource, int nEncodedSourceLen )
+{
+	return Q_URLDecodeInternal( pchDecodeDest, nDecodeDestLen, pchEncodedSource, nEncodedSourceLen, true );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Encodes a string (or binary data) from URL encoding format, see rfc1738 section 2.2.  
+//          This version will not encode space as + (which HTML form encoding uses despite not being part of the RFC)
+//
+//          Dest buffer should be at least as large as source buffer to guarantee room for decode.
+//-----------------------------------------------------------------------------
+void Q_URLEncodeRaw( char *pchDest, int nDestLen, const char *pchSource, int nSourceLen )
+{
+	return Q_URLEncodeInternal( pchDest, nDestLen, pchSource, nSourceLen, false );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Decodes a string (or binary data) from URL encoding format, see rfc1738 section 2.2.  
+//          This version will not recognize + as a space (which HTML form encoding uses despite not being part of the RFC)
+//
+//          Dest buffer should be at least as large as source buffer to guarantee room for decode.
+//			Dest buffer being the same as the source buffer (decode in-place) is explicitly allowed.
+//-----------------------------------------------------------------------------
+size_t Q_URLDecodeRaw( char *pchDecodeDest, int nDecodeDestLen, const char *pchEncodedSource, int nEncodedSourceLen )
+{
+	return Q_URLDecodeInternal( pchDecodeDest, nDecodeDestLen, pchEncodedSource, nEncodedSourceLen, false );
+}
+
+#if defined( LINUX ) || defined( _PS3 )
+extern "C" void qsort_s( void *base, size_t num, size_t width, int (*compare )(void *, const void *, const void *), void * context );
+#endif
+
+void V_qsort_s( void *base, size_t num, size_t width, int ( __cdecl *compare )(void *, const void *, const void *), void * context ) 
+{
+#if defined OSX
+	// the arguments are swapped 'round on the mac - awesome, huh?
+	return qsort_r( base, num, width, context, compare );
+#elif defined LINUX
+	// FIXME: still not finding qsort_s, even though it's defined in qsort_s.cpp
+	// What's up with that?
+	return;
+#else
+	return qsort_s( base, num, width, compare, context );
+#endif
+}
+
+class CBoyerMooreSearch 
+{
+public:
+	explicit CBoyerMooreSearch( const byte *pNeedle, int nNeedleSize );
+
+	int Search( const byte *pHayStack, int nHayStackLength );
+
+private:
+	int m_JumpTable[256];
+	int m_nNeedleSize;
+	const byte *m_pNeedle;
+};
+
+CBoyerMooreSearch::CBoyerMooreSearch( const byte *pNeedle, int nNeedleSize )
+{
+	m_pNeedle = pNeedle;
+	m_nNeedleSize = nNeedleSize;
+
+	int i = 0;
+
+	// All jumps by size of search string by default
+	for ( i = 0; i < 256; ++i )
+	{
+		m_JumpTable[ i ] = m_nNeedleSize;
+	}
+
+	// Now for each character in the needle, if it matches, we jump by less on failure
+	for ( i = 0; i < m_nNeedleSize - 1; ++i )
+	{
+		m_JumpTable[m_pNeedle[i]] = m_nNeedleSize - i - 1;
+	}
+}
+
+int CBoyerMooreSearch::Search( const byte *pHayStack, int nHayStackLength )
+{
+	if ( m_nNeedleSize > nHayStackLength )
+	{
+		return -1;
+	}
+
+	int k = m_nNeedleSize - 1;
+	while ( k < nHayStackLength ) 
+	{
+		int j = m_nNeedleSize - 1;
+		int i = k;
+		while ( j >= 0 && 
+			pHayStack[i] == m_pNeedle[j] ) 
+		{
+			j--;
+			i--;
+		}
+		if (j == -1)
+		{
+			return i + 1;
+		}
+		k += m_JumpTable[ pHayStack[ k ] ];
+	}
+
+	return -1;
+}
+
+// Performs boyer moore text search, returns offset of first occurrence of needle in haystack, or -1 on failure.  Note that haystack and the needle can be binary (non-text) data
+int V_BoyerMooreSearch( const byte *pNeedle, int nNeedleLength, const byte *pHayStack, int nHayStackLength )
+{
+	CBoyerMooreSearch search( pNeedle, nNeedleLength );
+	return search.Search( pHayStack, nHayStackLength );
+}
+
+CUtlString V_RandomString( int nLen )
+{
+	CUtlString out;
+	for ( int i = 0; i < nLen; ++i )
+	{
+		char c = 0;
+		do 
+		{
+			c = rand() & 0x7f;
+		} while ( !V_isalnum( c ) );
+
+		out += CFmtStr( "%c", c );
+	}
+	return out;
+}
+
+// Prints out a memory dump where stuff that's ascii is human readable, etc.
+void V_LogMultiline( bool input, char const *label, const char *data, size_t len, CUtlString &output )
+{
+	static const char HEX[] = "0123456789abcdef";
+	const char * direction = (input ? " << " : " >> ");
+	const size_t LINE_SIZE = 24;
+	char hex_line[LINE_SIZE * 9 / 4 + 2], asc_line[LINE_SIZE + 1];
+	while (len > 0) 
+	{
+		V_memset(asc_line, ' ', sizeof(asc_line));
+		V_memset(hex_line, ' ', sizeof(hex_line));
+		size_t line_len = MIN(len, LINE_SIZE);
+		for (size_t i=0; i<line_len; ++i) {
+			unsigned char ch = static_cast<unsigned char>(data[i]);
+			asc_line[i] = ( V_isprint(ch) && !V_iscntrl(ch) ) ? data[i] : '.';
+			hex_line[i*2 + i/4] = HEX[ch >> 4];
+			hex_line[i*2 + i/4 + 1] = HEX[ch & 0xf];
+		}
+		asc_line[sizeof(asc_line)-1] = 0;
+		hex_line[sizeof(hex_line)-1] = 0;
+		output += CFmtStr( "%s %s %s %s\n", label, direction, asc_line, hex_line );
+		data += line_len;
+		len -= line_len;
+	}
+}
+
+
+#ifdef WIN32
+// Win32 CRT doesn't support the full range of UChar32, has no extended planes
+inline int V_iswspace( int c ) { return ( c <= 0xFFFF ) ? iswspace( (wint_t)c ) : 0; }
+#else
+#define V_iswspace(x) iswspace(x)
+#endif
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Slightly modified strtok. Does not modify the input string. Does
+//			not skip over more than one separator at a time. This allows parsing
+//			strings where tokens between separators may or may not be present:
+//
+//			Door01,,,0 would be parsed as "Door01"  ""  ""  "0"
+//			Door01,Open,,0 would be parsed as "Door01"  "Open"  ""  "0"
+//
+// Input  : token - Returns with a token, or zero length if the token was missing.
+//			str - String to parse.
+//			sep - Character to use as separator. UNDONE: allow multiple separator chars
+// Output : Returns a pointer to the next token to be parsed.
+//-----------------------------------------------------------------------------
+const char *nexttoken( char *token, size_t nMaxTokenLen, const char *str, char sep )
+{
+	if ( nMaxTokenLen < 1 )
+	{
+		Assert( nMaxTokenLen > 0 );
+		return NULL;
+	}
+
+	if ( ( str == NULL ) || ( *str == '\0' ) )
+	{
+		*token = '\0';
+		return( NULL );
+	}
+
+	char *pTokenLast = token + nMaxTokenLen - 1;
+
+	//
+	// Copy everything up to the first separator into the return buffer.
+	// Do not include separators in the return buffer.
+	//
+	while ( ( *str != sep ) && ( *str != '\0' ) && ( token < pTokenLast ) )
+	{
+		*token++ = *str++;
+	}
+	*token = '\0';
+
+	//
+	// Advance the pointer unless we hit the end of the input string.
+	//
+	if ( *str == '\0' )
+	{
+		return( str );
+	}
+
+	return( ++str );
+}
+
+int V_StrTrim( char *pStr )
+{
+	char *pSource = pStr;
+	char *pDest = pStr;
+
+	// skip white space at the beginning
+	while ( *pSource != 0 && V_isspace( *pSource ) )
+	{
+		pSource++;
+	}
+
+	// copy everything else
+	char *pLastWhiteBlock = NULL;
+	char *pStart = pDest;
+	while ( *pSource != 0 )
+	{
+		*pDest = *pSource++;
+		if ( V_isspace( *pDest ) )
+		{
+			if ( pLastWhiteBlock == NULL )
+				pLastWhiteBlock = pDest;
+		}
+		else
+		{
+			pLastWhiteBlock = NULL;
+		}
+		pDest++;
+	}
+	*pDest = 0;
+
+	// did we end in a whitespace block?
+	if ( pLastWhiteBlock != NULL )
+	{
+		// yep; shorten the string
+		pDest = pLastWhiteBlock;
+		*pLastWhiteBlock = 0;
+	}
+
+	return pDest - pStart;
+}
+
+int64 V_strtoi64( const char *nptr, char **endptr, int base )
+{
+	return _strtoi64( nptr, endptr, base );
+}
+
+uint64 V_strtoui64( const char *nptr, char **endptr, int base )
+{
+	return _strtoui64( nptr, endptr, base );
+}
+
+
+struct HtmlEntity_t
+{
+	unsigned short uCharCode;
+	const char *pchEntity;
+	int nEntityLength;
+};
+
+const static HtmlEntity_t g_BasicHTMLEntities[] = {
+		{ '"', "&quot;", 6 },
+		{ '\'', "&apos;", 6 },
+		{ '<', "&lt;", 4 },
+		{ '>', "&gt;", 4 },
+		{ '&', "&amp;", 5 },
+#ifdef CSTRIKE15
+		{ '\\', "&#92;", 5 },
+		{ '$', "&#36;", 5 },
+		{ '#', "&#35;", 5 },
+#endif
+		{ 0, NULL, 0 } // sentinel for end of array
+};
+
+const static HtmlEntity_t g_WhitespaceEntities[] = {
+		{ ' ', "&nbsp;", 6 },
+		{ '\n', "<br>", 4 },
+		{ 0, NULL, 0 } // sentinel for end of array
+};
+
+struct Tier1FullHTMLEntity_t
+{
+	uchar32 uCharCode;
+	const char *pchEntity;
+	int nEntityLength;
+};
+
+
+#pragma warning( push )
+#pragma warning( disable : 4428 ) // universal-character-name encountered in source
+const Tier1FullHTMLEntity_t g_Tier1_FullHTMLEntities[] =
+{
+	{ L'"', "&quot;", 6 },
+	{ L'\'', "&apos;", 6 },
+	{ L'&', "&amp;", 5 },
+	{ L'<', "&lt;", 4 },
+	{ L'>', "&gt;", 4 },
+	{ L' ', "&nbsp;", 6 },
+	{ L'\u2122', "&trade;", 7 },
+	{ L'\u00A9', "&copy;", 6 },
+	{ L'\u00AE', "&reg;", 5 },
+	{ L'\u2013', "&ndash;", 7 },
+	{ L'\u2014', "&mdash;", 7 },
+	{ L'\u20AC', "&euro;", 6 },
+	{ L'\u00A1', "&iexcl;", 7 },
+	{ L'\u00A2', "&cent;", 6 },
+	{ L'\u00A3', "&pound;", 7 },
+	{ L'\u00A4', "&curren;", 8 },
+	{ L'\u00A5', "&yen;", 5 },
+	{ L'\u00A6', "&brvbar;", 8 },
+	{ L'\u00A7', "&sect;", 6 },
+	{ L'\u00A8', "&uml;", 5 },
+	{ L'\u00AA', "&ordf;", 6 },
+	{ L'\u00AB', "&laquo;", 7 },
+	{ L'\u00AC', "&not;", 8 },
+	{ L'\u00AD', "&shy;", 5 },
+	{ L'\u00AF', "&macr;", 6 },
+	{ L'\u00B0', "&deg;", 5 },
+	{ L'\u00B1', "&plusmn;", 8 },
+	{ L'\u00B2', "&sup2;", 6 },
+	{ L'\u00B3', "&sup3;", 6 },
+	{ L'\u00B4', "&acute;", 7 },
+	{ L'\u00B5', "&micro;", 7 },
+	{ L'\u00B6', "&para;", 6 },
+	{ L'\u00B7', "&middot;", 8 },
+	{ L'\u00B8', "&cedil;", 7 },
+	{ L'\u00B9', "&sup1;", 6 },
+	{ L'\u00BA', "&ordm;", 6 },
+	{ L'\u00BB', "&raquo;", 7 },
+	{ L'\u00BC', "&frac14;", 8 },
+	{ L'\u00BD', "&frac12;", 8 },
+	{ L'\u00BE', "&frac34;", 8 },
+	{ L'\u00BF', "&iquest;", 8 },
+	{ L'\u00D7', "&times;", 7 },
+	{ L'\u00F7', "&divide;", 8 },
+	{ L'\u00C0', "&Agrave;", 8 },
+	{ L'\u00C1', "&Aacute;", 8 },
+	{ L'\u00C2', "&Acirc;", 7 },
+	{ L'\u00C3', "&Atilde;", 8 },
+	{ L'\u00C4', "&Auml;", 6 },
+	{ L'\u00C5', "&Aring;", 7 },
+	{ L'\u00C6', "&AElig;", 7 },
+	{ L'\u00C7', "&Ccedil;", 8 },
+	{ L'\u00C8', "&Egrave;", 8 },
+	{ L'\u00C9', "&Eacute;", 8 },
+	{ L'\u00CA', "&Ecirc;", 7 },
+	{ L'\u00CB', "&Euml;", 6 },
+	{ L'\u00CC', "&Igrave;", 8 },
+	{ L'\u00CD', "&Iacute;", 8 },
+	{ L'\u00CE', "&Icirc;", 7 },
+	{ L'\u00CF', "&Iuml;", 6 },
+	{ L'\u00D0', "&ETH;", 5 },
+	{ L'\u00D1', "&Ntilde;", 8 },
+	{ L'\u00D2', "&Ograve;", 8 },
+	{ L'\u00D3', "&Oacute;", 8 },
+	{ L'\u00D4', "&Ocirc;", 7 },
+	{ L'\u00D5', "&Otilde;", 8 },
+	{ L'\u00D6', "&Ouml;", 6 },
+	{ L'\u00D8', "&Oslash;", 8 },
+	{ L'\u00D9', "&Ugrave;", 8 },
+	{ L'\u00DA', "&Uacute;", 8 },
+	{ L'\u00DB', "&Ucirc;", 7 },
+	{ L'\u00DC', "&Uuml;", 6 },
+	{ L'\u00DD', "&Yacute;", 8 },
+	{ L'\u00DE', "&THORN;", 7 },
+	{ L'\u00DF', "&szlig;", 7 },
+	{ L'\u00E0', "&agrave;", 8 },
+	{ L'\u00E1', "&aacute;", 8 },
+	{ L'\u00E2', "&acirc;", 7 },
+	{ L'\u00E3', "&atilde;", 8 },
+	{ L'\u00E4', "&auml;", 6 },
+	{ L'\u00E5', "&aring;", 7 },
+	{ L'\u00E6', "&aelig;", 7 },
+	{ L'\u00E7', "&ccedil;", 8 },
+	{ L'\u00E8', "&egrave;", 8 },
+	{ L'\u00E9', "&eacute;", 8 },
+	{ L'\u00EA', "&ecirc;", 7 },
+	{ L'\u00EB', "&euml;", 6 },
+	{ L'\u00EC', "&igrave;", 8 },
+	{ L'\u00ED', "&iacute;", 8 },
+	{ L'\u00EE', "&icirc;", 7 },
+	{ L'\u00EF', "&iuml;", 6 },
+	{ L'\u00F0', "&eth;", 5 },
+	{ L'\u00F1', "&ntilde;", 8 },
+	{ L'\u00F2', "&ograve;", 8 },
+	{ L'\u00F3', "&oacute;", 8 },
+	{ L'\u00F4', "&ocirc;", 7 },
+	{ L'\u00F5', "&otilde;", 8 },
+	{ L'\u00F6', "&ouml;", 6 },
+	{ L'\u00F8', "&oslash;", 8 },
+	{ L'\u00F9', "&ugrave;", 8 },
+	{ L'\u00FA', "&uacute;", 8 },
+	{ L'\u00FB', "&ucirc;", 7 },
+	{ L'\u00FC', "&uuml;", 6 },
+	{ L'\u00FD', "&yacute;", 8 },
+	{ L'\u00FE', "&thorn;", 7 },
+	{ L'\u00FF', "&yuml;", 6 },
+	{ 0, NULL, 0 } // sentinel for end of array
+};
+#pragma warning( pop )
+
+// Helpers for V_BasicHtmlEntityEncode
+
+// CUTFTrailingChar<sizeof(c)>::Test(c) outputs whether c is a trailing code-point
+// in a multi-code-point sequence in UTF-encoded text.
+template <int sizeOfChar>
+struct CUTFTrailingChar;
+
+// UTF-8
+template <>
+struct CUTFTrailingChar<1> {
+	static FORCEINLINE constexpr bool Test( char c )
+	{
+		// UTF-8 bit patterns:
+		//  0xxxxxxx - ASCII
+		//	11xxxxxx - multibyte leading char
+		//  10xxxxxx - multibyte trailing char
+		return ( uint8( c ) & 0xc0 ) == 0x80;
+	}
+};
+
+// UTF-16
+template <>
+struct CUTFTrailingChar<2> {
+	static FORCEINLINE constexpr bool Test( wchar_t c )
+	{
+		// UTF-16 characters
+		//  1101 10xx xxxx xxxx: surrogate initial character
+		//  1101 11xx xxxx xxxx: surrogate final character
+		//  (other)            : raw codepoint
+		//
+		// so only 1101 11xx xxxx xxxx are trailing characters.
+		return ( uint16( c ) & 0xfc00 ) == 0xdc00;
+	}
+};
+
+// UTF-32
+template<>
+struct CUTFTrailingChar<4> {
+	static FORCEINLINE constexpr bool Test( wchar_t c )
+	{
+		// UTF-32 has no multi-codepoint characters.
+		return false;
+	}
+};
+
+#define WRITE_CHAR_TO_DEST(c) do {	\
+	if( iOutput == iOutputLast )	\
+	{								\
+		pDest[iValidOutput] = 0;	\
+		pDest = nullptr;			\
+		if ( !pnDstRequiredChars )	\
+			return false;			\
+	}								\
+	if ( pDest )					\
+	{								\
+		pDest[iOutput] = TChar( c );\
+	}								\
+	++iOutput;						\
+ } while(0)
+
+#define VALIDATE_DEST_SIZE( n ) do {		\
+	if(	iOutput <= iOutputLast				\
+		&& (iOutput + (n)) > iOutputLast)	\
+	{										\
+		pDest[iValidOutput] = 0;			\
+		pDest = nullptr;					\
+		if ( !pnDstRequiredChars )			\
+			return false;					\
+	}										\
+ } while(0)
+
+
+template <typename TChar>
+bool _V_BasicHtmlEntityEncode( TChar *pDest, int nDestChars, TChar const *pIn, int nInChars, int* pnDstRequiredChars, bool bPreserveWhitespace )
+{
+	Assert( nDestChars == 0 || pDest != nullptr );
+
+	// Make it easy to check for valid pDest
+	if ( nDestChars <= 0 )
+	{
+		nDestChars = 0;
+		pDest = nullptr;
+	}
+
+	// where in the string are we writing to?
+	// Invariant: (iOutput < nDestChars || pDest == nullptr)
+	//
+	// On success, right after writing the final terminating \0,
+	// we relax this to (iOutput <= nDestChars || pDest == nullptr)
+	// since it is allowed to write exactly nDestChars characters.
+	int iOutput = 0;
+
+	// where in the string could we terminate the string
+	// Invariant: (iValidOutput <= iOutput)
+	int iValidOutput = 0;
+
+	int iOutputLast = nDestChars - 1;
+
+	for ( int iInput = 0; iInput < nInChars; ++iInput )
+	{
+		TChar cIn = pIn[iInput];
+		if ( !cIn )
+			break;
+
+		// If we aren't inside a multi-byte sequence, this is a valid
+		// point to overwrite with \0 if we run out of space.
+		if ( !CUTFTrailingChar<sizeof(TChar)>::Test( cIn ) )
+			iValidOutput = iOutput;
+
+		// See if the current char matches any of the basic entities
+		bool bReplacementDone = false;
+		for ( int i = 0; g_BasicHTMLEntities[ i ].uCharCode != 0; ++i )
+		{
+			if ( cIn == TChar( g_BasicHTMLEntities[i].uCharCode ) )
+			{
+				bReplacementDone = true;
+				VALIDATE_DEST_SIZE( g_BasicHTMLEntities[i].nEntityLength );
+				for ( int j = 0; j < g_BasicHTMLEntities[i].nEntityLength; ++j )
+				{
+					if ( pDest )
+						pDest[iOutput] = TChar( g_BasicHTMLEntities[i].pchEntity[j] );
+
+					++iOutput;
+				}
+			}
+		}
+
+		if ( bPreserveWhitespace && !bReplacementDone )
+		{
+			// See if the current char matches any whitespace entities
+			for ( int i = 0; g_WhitespaceEntities[ i ].uCharCode != 0; ++i )
+			{
+				if ( cIn == TChar( g_WhitespaceEntities[i].uCharCode ) )
+				{
+					bReplacementDone = true;
+					VALIDATE_DEST_SIZE( g_WhitespaceEntities[i].nEntityLength );
+					for ( int j = 0; j < g_WhitespaceEntities[i].nEntityLength; ++j )
+					{
+						if ( pDest )
+							pDest[iOutput] = TChar( g_WhitespaceEntities[i].pchEntity[j] );
+
+						++iOutput;
+					}
+				}
+			}
+		}
+
+		if ( !bReplacementDone )
+		{
+			WRITE_CHAR_TO_DEST( cIn );
+		}
+	}
+
+	// Null terminate output
+	if ( pDest )
+	{
+		Assert( iOutput <= iOutputLast );
+		pDest[iOutput] = 0;
+	}
+	++iOutput;
+
+	if ( pnDstRequiredChars )
+		*pnDstRequiredChars = iOutput;
+
+	return ( pDest != nullptr );
+}
+
+#undef WRITE_CHAR_TO_DEST
+
+// Helpers for calling template inline versions of this code
+bool V_BasicHtmlEntityEncode( char *pDest, const int nDestChars, char const *pIn, const int nInChars, int* pnDstRequiredChars /*= nullptr */, bool bPreserveWhitespace /*= false*/ )
+{
+	return _V_BasicHtmlEntityEncode( pDest, nDestChars, pIn, nInChars, pnDstRequiredChars, bPreserveWhitespace );
+}
+
+bool V_BasicHtmlEntityEncode( wchar_t *pDest, const int nDestChars, wchar_t const *pIn, const int nInChars, int* pnDstRequiredChars /*= nullptr */, bool bPreserveWhitespace /*= false*/ )
+{
+	return _V_BasicHtmlEntityEncode( pDest, nDestChars, pIn, nInChars, pnDstRequiredChars, bPreserveWhitespace );
+}
+
+// ---
+bool V_HtmlEntityDecodeToUTF8( char *pDest, const int nDestSize, char const *pIn, const int nInSize )
+{
+	Assert( nDestSize == 0 || pDest != NULL );
+	int iOutput = 0;
+	for ( int iInput = 0; iInput < nInSize && iOutput < nDestSize; ++iInput )
+	{
+		bool bReplacementDone = false;
+		if ( pIn[ iInput ] == '&' )
+		{
+			bReplacementDone = true;
+
+			uchar32 wrgchReplacement[ 2 ] = { 0, 0 };
+			char rgchReplacement[ 8 ];
+			rgchReplacement[ 0 ] = 0;
+
+			const char *pchEnd = Q_strstr( pIn + iInput + 1, ";" );
+			if ( pchEnd )
+			{
+				if ( iInput + 1 < nInSize && pIn[ iInput + 1 ] == '#' )
+				{
+					// Numeric
+					int iBase = 10;
+					int iOffset = 2;
+					if ( iInput + 3 < nInSize && pIn[ iInput + 2 ] == 'x' )
+					{
+						iBase = 16;
+						iOffset = 3;
+					}
+
+					wrgchReplacement[ 0 ] = (uchar32)V_strtoi64( pIn + iInput + iOffset, NULL, iBase );
+					if ( !Q_UTF32ToUTF8( wrgchReplacement, rgchReplacement, sizeof( rgchReplacement ) ) )
+					{
+						rgchReplacement[ 0 ] = 0;
+					}
+				}
+				else
+				{
+					// Lookup in map
+					const Tier1FullHTMLEntity_t *pFullEntities = g_Tier1_FullHTMLEntities;
+					for ( int i = 0; pFullEntities[ i ].uCharCode != 0; ++i )
+					{
+						if ( nInSize - iInput - 1 >= pFullEntities[ i ].nEntityLength )
+						{
+							if ( Q_memcmp( pIn + iInput, pFullEntities[ i ].pchEntity, pFullEntities[ i ].nEntityLength ) == 0 )
+							{
+								wrgchReplacement[ 0 ] = pFullEntities[ i ].uCharCode;
+								if ( !Q_UTF32ToUTF8( wrgchReplacement, rgchReplacement, sizeof( rgchReplacement ) ) )
+								{
+									rgchReplacement[ 0 ] = 0;
+								}
+								break;
+							}
+						}
+					}
+				}
+
+				// make sure we found a replacement. If not, skip
+				int cchReplacement = V_strlen( rgchReplacement );
+				if ( cchReplacement > 0 )
+				{
+					if ( (int)cchReplacement + iOutput < nDestSize )
+					{
+						for ( int i = 0; rgchReplacement[ i ] != 0; ++i )
+						{
+							pDest[ iOutput++ ] = rgchReplacement[ i ];
+						}
+					}
+
+					// Skip extra space that we passed
+					iInput += pchEnd - ( pIn + iInput );
+				}
+				else
+				{
+					bReplacementDone = false;
+				}
+			}
+		}
+
+		if ( !bReplacementDone )
+		{
+			pDest[ iOutput++ ] = pIn[ iInput ];
+		}
+	}
+
+	// Null terminate the output
+	if ( iOutput < nDestSize )
+	{
+		pDest[ iOutput ] = 0;
+	}
+	else
+	{
+		pDest[ nDestSize - 1 ] = 0;
+	}
+
+	return true;
+}
+
+static const char *g_pszSimpleBBCodeReplacements[] = {
+	"[b]", "<b>",
+	"[/b]", "</b>",
+	"[i]", "<i>",
+	"[/i]", "</i>",
+	"[u]", "<u>",
+	"[/u]", "</u>",
+	"[s]", "<s>",
+	"[/s]", "</s>",
+	"[code]", "<pre>",
+	"[/code]", "</pre>",
+	"[h1]", "<h1>",
+	"[/h1]", "</h1>",
+	"[list]", "<ul>",
+	"[/list]", "</ul>",
+	"[*]", "<li>",
+	"[/url]", "</a>",
+	"[img]", "<img src=\"",
+	"[/img]", "\"></img>",
+};
+
+// Converts BBCode tags to HTML tags
+bool V_BBCodeToHTML( OUT_Z_CAP( nDestSize ) char *pDest, const int nDestSize, char const *pIn, const int nInSize )
+{
+	Assert( nDestSize == 0 || pDest != NULL );
+	int iOutput = 0;
+
+	for ( int iInput = 0; iInput < nInSize && iOutput < nDestSize && pIn[ iInput ]; ++iInput )
+	{
+		if ( pIn[ iInput ] == '[' )
+		{
+			// check simple replacements
+			bool bFoundReplacement = false;
+			for ( int r = 0; r < ARRAYSIZE( g_pszSimpleBBCodeReplacements ); r += 2 )
+			{
+				int nBBCodeLength = V_strlen( g_pszSimpleBBCodeReplacements[ r ] );
+				if ( !V_strnicmp( &pIn[ iInput ], g_pszSimpleBBCodeReplacements[ r ], nBBCodeLength ) )
+				{
+					int nHTMLReplacementLength = V_strlen( g_pszSimpleBBCodeReplacements[ r + 1 ] );
+					for ( int c = 0; c < nHTMLReplacementLength && iOutput < nDestSize; c++ )
+					{
+						pDest[ iOutput ] = g_pszSimpleBBCodeReplacements[ r + 1 ][ c ];
+						iOutput++;
+					}
+					iInput += nBBCodeLength - 1;
+					bFoundReplacement = true;
+					break;
+				}
+			}
+			// check URL replacement
+			if ( !bFoundReplacement && !V_strnicmp( &pIn[ iInput ], "[url=", 5 ) && nDestSize - iOutput > 9 )
+			{
+				iInput += 5;
+				pDest[ iOutput++ ] = '<';
+				pDest[ iOutput++ ] = 'a';
+				pDest[ iOutput++ ] = ' ';
+				pDest[ iOutput++ ] = 'h';
+				pDest[ iOutput++ ] = 'r';
+				pDest[ iOutput++ ] = 'e';
+				pDest[ iOutput++ ] = 'f';
+				pDest[ iOutput++ ] = '=';
+				pDest[ iOutput++ ] = '\"';
+
+				// copy all characters up to the closing square bracket
+				while ( pIn[ iInput ] != ']' && iInput < nInSize && iOutput < nDestSize )
+				{
+					pDest[ iOutput++ ] = pIn[ iInput++ ];
+				}
+				if ( pIn[ iInput ] == ']' && nDestSize - iOutput > 2 )
+				{
+					pDest[ iOutput++ ] = '\"';
+					pDest[ iOutput++ ] = '>';
+				}
+				bFoundReplacement = true;
+			}
+			// otherwise, skip over everything up to the closing square bracket
+			if ( !bFoundReplacement )
+			{
+				while ( pIn[ iInput ] != ']' && iInput < nInSize )
+				{
+					iInput++;
+				}
+			}
+		}
+		else if ( pIn[ iInput ] == '\r' && pIn[ iInput + 1 ] == '\n' )
+		{
+			// convert carriage return and newline to a <br>
+			if ( nDestSize - iOutput > 4 )
+			{
+				pDest[ iOutput++ ] = '<';
+				pDest[ iOutput++ ] = 'b';
+				pDest[ iOutput++ ] = 'r';
+				pDest[ iOutput++ ] = '>';
+			}
+			iInput++;
+		}
+		else if ( pIn[ iInput ] == '\n' )
+		{
+			// convert newline to a <br>
+			if ( nDestSize - iOutput > 4 )
+			{
+				pDest[ iOutput++ ] = '<';
+				pDest[ iOutput++ ] = 'b';
+				pDest[ iOutput++ ] = 'r';
+				pDest[ iOutput++ ] = '>';
+			}
+		}
+		else
+		{
+			// copy character to destination
+			pDest[ iOutput++ ] = pIn[ iInput ];
+		}
+	}
+	// always terminate string
+	if ( iOutput >= nDestSize )
+	{
+		iOutput = nDestSize - 1;
+	}
+	pDest[ iOutput ] = 0;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: returns true if a wide character is a "mean" space; that is,
+//			if it is technically a space or punctuation, but causes disruptive
+//			behavior when used in names, web pages, chat windows, etc.
+//
+//			characters in this set are removed from the beginning and/or end of strings
+//			by Q_AggressiveStripPrecedingAndTrailingWhitespaceW() 
+//-----------------------------------------------------------------------------
+bool V_IsMeanUnderscoreW( wchar_t wch )
+{
+	bool bIsMean = false;
+
+	switch ( wch )
+	{
+	case L'\x005f':	  // low line (normal underscore)
+	case L'\xff3f':	  // fullwidth low line
+	case L'\x0332':	  // combining low line
+		bIsMean = true;
+		break;
+	default:
+		break;
+	}
+
+	return bIsMean;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: returns true if a wide character is a "mean" space; that is,
+//			if it is technically a space or punctuation, but causes disruptive
+//			behavior when used in names, web pages, chat windows, etc.
+//
+//			characters in this set are removed from the beginning and/or end of strings
+//			by Q_AggressiveStripPrecedingAndTrailingWhitespaceW() 
+//-----------------------------------------------------------------------------
+bool V_IsMeanSpaceW( wchar_t wch )
+{
+	bool bIsMean = false;
+
+	switch ( wch )
+	{
+	case L'\x0080':	  // PADDING CHARACTER
+	case L'\x0081':	  // HIGH OCTET PRESET
+	case L'\x0082':	  // BREAK PERMITTED HERE
+	case L'\x0083':	  // NO BREAK PERMITTED HERE
+	case L'\x0084':	  // INDEX
+	case L'\x0085':	  // NEXT LINE
+	case L'\x0086':	  // START OF SELECTED AREA
+	case L'\x0087':	  // END OF SELECTED AREA
+	case L'\x0088':	  // CHARACTER TABULATION SET
+	case L'\x0089':	  // CHARACTER TABULATION WITH JUSTIFICATION
+	case L'\x008A':	  // LINE TABULATION SET
+	case L'\x008B':	  // PARTIAL LINE FORWARD
+	case L'\x008C':	  // PARTIAL LINE BACKWARD
+	case L'\x008D':	  // REVERSE LINE FEED
+	case L'\x008E':	  // SINGLE SHIFT 2
+	case L'\x008F':	  // SINGLE SHIFT 3
+	case L'\x0090':	  // DEVICE CONTROL STRING
+	case L'\x0091':	  // PRIVATE USE
+	case L'\x0092':	  // PRIVATE USE
+	case L'\x0093':	  // SET TRANSMIT STATE
+	case L'\x0094':	  // CANCEL CHARACTER
+	case L'\x0095':	  // MESSAGE WAITING
+	case L'\x0096':	  // START OF PROTECTED AREA
+	case L'\x0097':	  // END OF PROTECED AREA
+	case L'\x0098':	  // START OF STRING
+	case L'\x0099':	  // SINGLE GRAPHIC CHARACTER INTRODUCER
+	case L'\x009A':	  // SINGLE CHARACTER INTRODUCER
+	case L'\x009B':	  // CONTROL SEQUENCE INTRODUCER
+	case L'\x009C':	  // STRING TERMINATOR
+	case L'\x009D':	  // OPERATING SYSTEM COMMAND
+	case L'\x009E':	  // PRIVACY MESSAGE
+	case L'\x009F':	  // APPLICATION PROGRAM COMMAND
+	case L'\x00A0':	  // NO-BREAK SPACE
+	case L'\x034F':   // COMBINING GRAPHEME JOINER
+	case L'\x2000':   // EN QUAD
+	case L'\x2001':   // EM QUAD
+	case L'\x2002':   // EN SPACE
+	case L'\x2003':   // EM SPACE
+	case L'\x2004':   // THICK SPACE
+	case L'\x2005':   // MID SPACE
+	case L'\x2006':   // SIX SPACE
+	case L'\x2007':   // figure space
+	case L'\x2008':   // PUNCTUATION SPACE
+	case L'\x2009':   // THIN SPACE
+	case L'\x200A':   // HAIR SPACE
+	case L'\x200B':   // ZERO-WIDTH SPACE
+	case L'\x200C':   // ZERO-WIDTH NON-JOINER
+	case L'\x200D':   // ZERO WIDTH JOINER
+	case L'\x2028':   // LINE SEPARATOR
+	case L'\x2029':   // PARAGRAPH SEPARATOR
+	case L'\x202F':   // NARROW NO-BREAK SPACE
+	case L'\x2060':   // word joiner
+	case L'\xFEFF':   // ZERO-WIDTH NO BREAK SPACE
+	case L'\xFFFC':   // OBJECT REPLACEMENT CHARACTER
+		bIsMean = true;
+		break;
+	}
+
+	return bIsMean;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: tell us if a Unicode character is deprecated
+//
+// See Unicode Technical Report #20: http://www.unicode.org/reports/tr20/
+//
+// Some characters are difficult or unreliably rendered. These characters eventually
+// fell out of the Unicode standard, but are abusable by users. For example,
+// setting "RIGHT-TO-LEFT OVERRIDE" without popping or undoing the action causes
+// the layout instruction to bleed into following characters in HTML renderings,
+// or upset layout calculations in vgui panels.
+//
+// Many games don't cope with these characters well, and end up providing opportunities
+// for griefing others. For example, a user might join a game with a malformed player
+// name and it turns out that player name can't be selected or typed into the admin
+// console or UI to mute, kick, or ban the disruptive player. 
+//
+// Ideally, we'd perfectly support these end-to-end but we never realistically will.
+// The benefit of doing so far outweighs the cost, anyway.
+//-----------------------------------------------------------------------------
+bool V_IsDeprecatedW( wchar_t wch )
+{
+	bool bIsDeprecated = false;
+
+	switch ( wch )
+	{
+	case L'\x202A':		// LEFT-TO-RIGHT EMBEDDING
+	case L'\x202B':		// RIGHT-TO-LEFT EMBEDDING
+	case L'\x202C':		// POP DIRECTIONAL FORMATTING
+	case L'\x202D':		// LEFT-TO-RIGHT OVERRIDE
+	case L'\x202E':		// RIGHT-TO-LEFT OVERRIDE
+
+	case L'\x206A':		// INHIBIT SYMMETRIC SWAPPING
+	case L'\x206B':		// ACTIVATE SYMMETRIC SWAPPING
+	case L'\x206C':		// INHIBIT ARABIC FORM SHAPING
+	case L'\x206D':		// ACTIVATE ARABIC FORM SHAPING
+	case L'\x206E':		// NATIONAL DIGIT SHAPES
+	case L'\x206F':		// NOMINAL DIGIT SHAPES
+		bIsDeprecated = true;
+	}
+
+	return bIsDeprecated;
+}
+
+
+//-----------------------------------------------------------------------------
+// returns true if the character is allowed in a DNS doman name, false otherwise
+//-----------------------------------------------------------------------------
+bool V_IsValidDomainNameCharacter( const char *pch, int *pAdvanceBytes )
+{
+	if ( pAdvanceBytes )
+		*pAdvanceBytes = 0;
+
+
+	// We allow unicode in Domain Names without the an encoding unless it corresponds to 
+	// a whitespace or control sequence or something we think is an underscore looking thing.
+	// If this character is the start of a UTF-8 sequence, try decoding it.
+	unsigned char ch = (unsigned char)*pch;
+	if ( ( ch & 0xC0 ) == 0xC0 )
+	{
+		uchar32 rgch32Buf;
+		bool bError = false;
+		int iAdvance = Q_UTF8ToUChar32( pch, rgch32Buf, bError );
+		if ( bError || iAdvance == 0 )
+		{
+			// Invalid UTF8 sequence, lets consider that invalid
+			return false;
+		}
+
+		if ( pAdvanceBytes )
+			*pAdvanceBytes = iAdvance;
+
+		if ( iAdvance )
+		{
+			// Ick. Want uchar32 versions of unicode character classification functions.
+			// Really would like Q_IsWhitespace32 and Q_IsNonPrintable32, but this is OK.
+			if ( rgch32Buf < 0x10000 && ( V_IsMeanSpaceW( (wchar_t)rgch32Buf ) || V_IsDeprecatedW( (wchar_t)rgch32Buf ) || V_IsMeanUnderscoreW( (wchar_t)rgch32Buf ) ) )
+			{
+				return false;
+			}
+
+			return true;
+		}
+		else
+		{
+			// Unreachable but would be invalid utf8
+			return false;
+		}
+	}
+	else
+	{
+		// Was not unicode
+		if ( pAdvanceBytes )
+			*pAdvanceBytes = 1;
+
+		// The only allowable non-unicode chars are a-z A-Z 0-9 and -
+		if ( ( ch >= 'a' && ch <= 'z' ) || ( ch >= 'A' && ch <= 'Z' ) || ( ch >= '0' && ch <= '9' ) || ch == '-' || ch == '.' )
+			return true;
+
+		return false;
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// returns true if the character is allowed in a URL, false otherwise
+//-----------------------------------------------------------------------------
+bool V_IsValidURLCharacter( const char *pch, int *pAdvanceBytes )
+{
+	if ( pAdvanceBytes )
+		*pAdvanceBytes = 0;
+
+
+	// We allow unicode in URLs unless it corresponds to a whitespace or control sequence.
+	// If this character is the start of a UTF-8 sequence, try decoding it.
+	unsigned char ch = (unsigned char)*pch;
+	if ( ( ch & 0xC0 ) == 0xC0 )
+	{
+		uchar32 rgch32Buf;
+		bool bError = false;
+		int iAdvance = Q_UTF8ToUChar32( pch, rgch32Buf, bError );
+		if ( bError || iAdvance == 0 )
+		{
+			// Invalid UTF8 sequence, lets consider that invalid
+			return false;
+		}
+
+		if ( pAdvanceBytes )
+			*pAdvanceBytes = iAdvance;
+
+		if ( iAdvance )
+		{
+			// Ick. Want uchar32 versions of unicode character classification functions.
+			// Really would like Q_IsWhitespace32 and Q_IsNonPrintable32, but this is OK.
+			if ( rgch32Buf < 0x10000 && ( V_IsMeanSpaceW( (wchar_t)rgch32Buf ) || V_IsDeprecatedW( (wchar_t)rgch32Buf ) ) )
+			{
+				return false;
+			}
+
+			return true;
+		}
+		else
+		{
+			// Unreachable but would be invalid utf8
+			return false;
+		}
+	}
+	else
+	{
+		// Was not unicode
+		if ( pAdvanceBytes )
+			*pAdvanceBytes = 1;
+
+		// Spaces, control characters, quotes, and angle brackets are not legal URL characters.
+		if ( ch <= 32 || ch == 127 || ch == '"' || ch == '<' || ch == '>' )
+			return false;
+
+		return true;
+	}
+
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: helper function to get a domain from a url
+//			Checks both standard url and steam://openurl/<url>
+//-----------------------------------------------------------------------------
+bool V_ExtractDomainFromURL( const char *pchURL, char *pchDomain, int cchDomain )
+{
+	pchDomain[ 0 ] = 0;
+
+	static const char *k_pchSteamOpenUrl = "steam://openurl/";
+	static const char *k_pchSteamOpenUrlExt = "steam://openurl_external/";
+
+	const char *pchOpenUrlSuffix = StringAfterPrefix( pchURL, k_pchSteamOpenUrl );
+	if ( pchOpenUrlSuffix == NULL )
+		pchOpenUrlSuffix = StringAfterPrefix( pchURL, k_pchSteamOpenUrlExt );
+
+	if ( pchOpenUrlSuffix )
+		pchURL = pchOpenUrlSuffix;
+
+	if ( !pchURL || pchURL[ 0 ] == '\0' )
+		return false;
+
+	const char *pchDoubleSlash = strstr( pchURL, "//" );
+
+	// Put the domain and everything after into pchDomain.
+	// We'll find where to terminate it later.
+	if ( pchDoubleSlash )
+	{
+		// Skip the slashes
+		pchDoubleSlash += 2;
+
+		// If that's all there was, then there's no domain here. Bail.
+		if ( *pchDoubleSlash == '\0' )
+		{
+			return false;
+		}
+
+		// Skip any extra slashes
+		// ex: http:///steamcommunity.com/
+		while ( *pchDoubleSlash == '/' )
+		{
+			pchDoubleSlash++;
+		}
+
+		Q_strncpy( pchDomain, pchDoubleSlash, cchDomain );
+	}
+	else
+	{
+		// No double slash, so pchURL has no protocol.
+		Q_strncpy( pchDomain, pchURL, cchDomain );
+	}
+
+	// First character has to be valid
+	if ( *pchDomain == '?' || *pchDomain == '\0' )
+	{
+		return false;
+	}
+
+	// terminate the domain after the first non domain char
+	int iAdvance = 0;
+	int iStrLen = 0;
+	char cLast = 0;
+	while ( pchDomain[ iStrLen ] )
+	{
+		if ( !V_IsValidDomainNameCharacter( pchDomain + iStrLen, &iAdvance ) || ( pchDomain[ iStrLen ] == '.' && cLast == '.' ) )
+		{
+			pchDomain[ iStrLen ] = 0;
+			break;
+		}
+
+		cLast = pchDomain[ iStrLen ];
+		iStrLen += iAdvance;
+	}
+
+	return ( pchDomain[ 0 ] != 0 );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: helper function to get a domain from a url
+//-----------------------------------------------------------------------------
+bool V_URLContainsDomain( const char *pchURL, const char *pchDomain )
+{
+	char rgchExtractedDomain[ 2048 ];
+	if ( V_ExtractDomainFromURL( pchURL, rgchExtractedDomain, sizeof( rgchExtractedDomain ) ) )
+	{
+		// see if the last part of the domain matches what we extracted
+		int cchExtractedDomain = V_strlen( rgchExtractedDomain );
+		if ( pchDomain[ 0 ] == '.' )
+		{
+			++pchDomain;		// If the domain has a leading '.', skip it. The test below assumes there is none.
+		}
+		int cchDomain = V_strlen( pchDomain );
+
+		if ( cchDomain > cchExtractedDomain )
+		{
+			return false;
+		}
+		else if ( cchExtractedDomain >= cchDomain )
+		{
+			// If the actual domain is longer than what we're searching for, the character previous
+			// to the domain we're searching for must be a period
+			if ( cchExtractedDomain > cchDomain && rgchExtractedDomain[ cchExtractedDomain - cchDomain - 1 ] != '.' )
+				return false;
+
+			if ( 0 == V_stricmp( rgchExtractedDomain + cchExtractedDomain - cchDomain, pchDomain ) )
+				return true;
+		}
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Strips all HTML tags not specified in rgszPreserveTags
+//			Does some additional formatting, like turning <li> into * when not preserving that tag,
+//          and auto-closing unclosed tags if they aren't specified in rgszNoCloseTags
+//-----------------------------------------------------------------------------
+void V_StripAndPreserveHTMLCore( CUtlBuffer *pbuffer, const char *pchHTML, const char **rgszPreserveTags, uint cPreserveTags, const char **rgszNoCloseTags, uint cNoCloseTags, uint cMaxResultSize )
+{
+	uint cHTMLCur = 0;
+
+	bool bStripNewLines = true;
+	if ( cPreserveTags > 0 )
+	{
+		for ( uint i = 0; i < cPreserveTags; ++i )
+		{
+			if ( !Q_stricmp( rgszPreserveTags[ i ], "\n" ) )
+				bStripNewLines = false;
+		}
+	}
+
+	//state-
+	bool bInStrippedTag = false;
+	bool bInStrippedContentTag = false;
+	bool bInPreservedTag = false;
+	bool bInListItemTag = false;
+	bool bLastCharWasWhitespace = true; //set to true to strip leading whitespace
+	bool bInComment = false;
+	bool bInDoubleQuote = false;
+	bool bInSingleQuote = false;
+	int nPreTagDepth = 0;
+	CUtlVector< const char* > vecTagStack;
+
+	for ( int iContents = 0; pchHTML[ iContents ] != '\0' && cHTMLCur < cMaxResultSize; iContents++ )
+	{
+		char c = pchHTML[ iContents ];
+
+		// If we are entering a comment, flag as such and skip past the begin comment tag
+		const char *pchCur = &pchHTML[ iContents ];
+		if ( !Q_strnicmp( pchCur, "<!--", 4 ) )
+		{
+			bInComment = true;
+			iContents += 3;
+			continue;
+		}
+
+		// If we are in a comment, check if we are exiting
+		if ( bInComment )
+		{
+			if ( !Q_strnicmp( pchCur, "-->", 3 ) )
+			{
+				bInComment = false;
+				iContents += 2;
+				continue;
+			}
+			else
+			{
+				continue;
+			}
+		}
+
+		if ( bInStrippedTag || bInPreservedTag )
+		{
+			// we're inside a tag, keep stripping/preserving until we get to a >
+			if ( bInPreservedTag )
+				pbuffer->PutChar( c );
+
+			// While inside a tag, ignore ending > properties if they are inside a property value in "" or ''
+			if ( c == '"' )
+			{
+				if ( bInDoubleQuote )
+					bInDoubleQuote = false;
+				else
+					bInDoubleQuote = true;
+			}
+
+			if ( c == '\'' )
+			{
+				if ( bInSingleQuote )
+					bInSingleQuote = false;
+				else
+					bInSingleQuote = true;
+			}
+
+			if ( !bInDoubleQuote && !bInSingleQuote && c == '>' )
+			{
+				if ( bInPreservedTag )
+					bLastCharWasWhitespace = false;
+
+				bInPreservedTag = false;
+				bInStrippedTag = false;
+			}
+		}
+		else if ( bInStrippedContentTag )
+		{
+			if ( c == '<' && !Q_strnicmp( pchCur, "</script>", 9 ) )
+			{
+				bInStrippedContentTag = false;
+				iContents += 8;
+				continue;
+			}
+			else
+			{
+				continue;
+			}
+		}
+		else if ( c & 0x80 && !bInStrippedContentTag )
+		{
+			// start/continuation of a multibyte sequence, copy to output.
+			int nMultibyteRemaining = 0;
+			if ( ( c & 0xF8 ) == 0xF0 )	// first 5 bits are 11110
+				nMultibyteRemaining = 3;
+			else if ( ( c & 0xF0 ) == 0xE0 ) // first 4 bits are 1110
+				nMultibyteRemaining = 2;
+			else if ( ( c & 0xE0 ) == 0xC0 ) // first 3 bits are 110
+				nMultibyteRemaining = 1;
+
+			// cHTMLCur is in characters, so just +1
+			cHTMLCur++;
+			pbuffer->Put( pchCur, 1 + nMultibyteRemaining );
+
+			iContents += nMultibyteRemaining;
+
+			// Need to determine if we just added whitespace or not
+			wchar_t rgwch[ 3 ] = { 0 };
+			Q_UTF8CharsToWString( pchCur, 1, rgwch, sizeof( rgwch ) );
+			if ( !V_iswspace( rgwch[ 0 ] ) )
+				bLastCharWasWhitespace = false;
+			else
+				bLastCharWasWhitespace = true;
+		}
+		else
+		{
+			//not in a multibyte sequence- do our parsing/stripping
+			if ( c == '<' )
+			{
+				if ( !rgszPreserveTags || cPreserveTags == 0 )
+				{
+					//not preserving any tags, just strip it
+					bInStrippedTag = true;
+				}
+				else
+				{
+					//look ahead, is this our kind of tag?
+					bool bPreserve = false;
+					bool bEndTag = false;
+					const char *szTagStart = &pchHTML[ iContents + 1 ];
+					// if it's a close tag, skip the /
+					if ( *szTagStart == '/' )
+					{
+						bEndTag = true;
+						szTagStart++;
+					}
+					if ( Q_strnicmp( "script", szTagStart, 6 ) == 0 )
+					{
+						bInStrippedTag = true;
+						bInStrippedContentTag = true;
+					}
+					else
+					{
+						//see if this tag is one we want to preserve
+						for ( uint iTag = 0; iTag < cPreserveTags; iTag++ )
+						{
+							const char *szTag = rgszPreserveTags[ iTag ];
+							int cchTag = Q_strlen( szTag );
+
+							//make sure characters match, and are followed by some non-alnum char 
+							//  so "i" can match <i> or <i class=...>, but not <img>
+							if ( Q_strnicmp( szTag, szTagStart, cchTag ) == 0 && !V_isalnum( szTagStart[ cchTag ] ) )
+							{
+								bPreserve = true;
+								if ( bEndTag )
+								{
+									// ending a paragraph tag is optional. If we were expecting to find one, and didn't, skip
+									if ( Q_stricmp( szTag, "p" ) != 0 )
+									{
+										while ( vecTagStack.Count() > 0 && Q_stricmp( vecTagStack[ vecTagStack.Count() - 1 ], "p" ) == 0 )
+										{
+											vecTagStack.Remove( vecTagStack.Count() - 1 );
+										}
+									}
+
+									if ( vecTagStack.Count() > 0 && vecTagStack[ vecTagStack.Count() - 1 ] == szTag )
+									{
+										vecTagStack.Remove( vecTagStack.Count() - 1 );
+
+										if ( Q_stricmp( szTag, "pre" ) == 0 )
+										{
+											nPreTagDepth--;
+											if ( nPreTagDepth < 0 )
+											{
+												nPreTagDepth = 0;
+											}
+										}
+									}
+									else
+									{
+										// don't preserve this unbalanced tag.  All open tags will be closed at the end of the blurb
+										bPreserve = false;
+									}
+								}
+								else
+								{
+									bool bNoCloseTag = false;
+									for ( uint iNoClose = 0; iNoClose < cNoCloseTags; iNoClose++ )
+									{
+										if ( Q_stricmp( szTag, rgszNoCloseTags[ iNoClose ] ) == 0 )
+										{
+											bNoCloseTag = true;
+											break;
+										}
+									}
+
+									if ( !bNoCloseTag )
+									{
+										vecTagStack.AddToTail( szTag );
+										if ( Q_stricmp( szTag, "pre" ) == 0 )
+										{
+											nPreTagDepth++;
+										}
+									}
+								}
+								break;
+							}
+						}
+						if ( !bPreserve )
+						{
+							bInStrippedTag = true;
+						}
+						else
+						{
+							bInPreservedTag = true;
+							pbuffer->PutChar( c );
+						}
+
+					}
+				}
+				if ( bInStrippedTag )
+				{
+					const char *szTagStart = &pchHTML[ iContents ];
+					if ( Q_strnicmp( szTagStart, "<li>", Q_strlen( "<li>" ) ) == 0 )
+					{
+						if ( bInListItemTag )
+						{
+							pbuffer->PutChar( ';' );
+							cHTMLCur++;
+							bInListItemTag = false;
+						}
+
+						if ( !bLastCharWasWhitespace )
+						{
+							pbuffer->PutChar( ' ' );
+							cHTMLCur++;
+						}
+
+						pbuffer->PutChar( '*' );
+						pbuffer->PutChar( ' ' );
+						cHTMLCur += 2;
+						bInListItemTag = true;
+					}
+					else if ( !bLastCharWasWhitespace )
+					{
+
+						if ( bInListItemTag )
+						{
+							char cLastChar = ' ';
+
+							if ( pbuffer->TellPut() > 0 )
+							{
+								cLastChar = ( ( (char*)pbuffer->Base() ) + pbuffer->TellPut() - 1 )[ 0 ];
+							}
+							if ( cLastChar != '.' && cLastChar != '?' && cLastChar != '!' )
+							{
+								pbuffer->PutChar( ';' );
+								cHTMLCur++;
+							}
+							bInListItemTag = false;
+						}
+
+						//we're decided to remove a tag, simulate a space in the original text
+						pbuffer->PutChar( ' ' );
+						cHTMLCur++;
+					}
+					bLastCharWasWhitespace = true;
+				}
+			}
+			else
+			{
+				//just a normal character, nothin' special.
+				if ( nPreTagDepth == 0 && V_isspace( c ) && ( bStripNewLines || c != '\n' ) )
+				{
+					if ( !bLastCharWasWhitespace )
+					{
+						//replace any block of whitespace with a single space
+						cHTMLCur++;
+						pbuffer->PutChar( ' ' );
+						bLastCharWasWhitespace = true;
+					}
+					// don't put anything for whitespace if the previous character was whitespace 
+					//  (effectively trimming all blocks of whitespace down to a single ' ')
+				}
+				else
+				{
+					cHTMLCur++;
+					pbuffer->PutChar( c );
+					bLastCharWasWhitespace = false;
+				}
+			}
+		}
+	}
+	if ( cHTMLCur >= cMaxResultSize )
+	{
+		// we terminated because the blurb was full.  Add a '...' to the end
+		pbuffer->Put( "...", 3 );
+	}
+	//close any preserved tags that were open at the end.
+	FOR_EACH_VEC_BACK( vecTagStack, iTagStack )
+	{
+		pbuffer->PutChar( '<' );
+		pbuffer->PutChar( '/' );
+		pbuffer->Put( vecTagStack[ iTagStack ], Q_strlen( vecTagStack[ iTagStack ] ) );
+		pbuffer->PutChar( '>' );
+	}
+
+	// Null terminate
+	pbuffer->PutChar( '\0' );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Strips all HTML tags not specified in rgszPreserveTags
+//			Does some additional formatting, like turning <li> into * when not preserving that tag
+//-----------------------------------------------------------------------------
+void V_StripAndPreserveHTML( CUtlBuffer *pbuffer, const char *pchHTML, const char **rgszPreserveTags, uint cPreserveTags, uint cMaxResultSize )
+{
+	const char *rgszNoCloseTags[] = { "br", "img" };
+	V_StripAndPreserveHTMLCore( pbuffer, pchHTML, rgszPreserveTags, cPreserveTags, rgszNoCloseTags, V_ARRAYSIZE( rgszNoCloseTags ), cMaxResultSize );
+}
+
+

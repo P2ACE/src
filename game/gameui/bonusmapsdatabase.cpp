@@ -373,7 +373,7 @@ bool CBonusMapsDatabase::WriteSaveData( void )
 void CBonusMapsDatabase::RootPath( void )
 {
 	m_iDirDepth = 0;
-	Q_strcpy( m_szCurrentPath, "." );
+	V_strcpy_safe( m_szCurrentPath, "." );
 }
 
 void CBonusMapsDatabase::AppendPath( const char *pchAppend )
@@ -399,7 +399,7 @@ void CBonusMapsDatabase::BackPath( void )
 
 void CBonusMapsDatabase::SetPath( const char *pchPath, int iDirDepth )
 {
-	Q_strcpy( m_szCurrentPath, pchPath );
+	V_strcpy_safe( m_szCurrentPath, pchPath );
 	m_iDirDepth = iDirDepth;
 }
 
@@ -562,9 +562,9 @@ bool CBonusMapsDatabase::BonusesUnlocked( void )
 
 void CBonusMapsDatabase::SetCurrentChallengeNames( const char *pchFileName, const char *pchMapName, const char *pchChallengeName )
 {
-	Q_strcpy( m_CurrentChallengeNames.szFileName, pchFileName );
-	Q_strcpy( m_CurrentChallengeNames.szMapName, pchMapName );
-	Q_strcpy( m_CurrentChallengeNames.szChallengeName, pchChallengeName );
+	V_strcpy_safe( m_CurrentChallengeNames.szFileName, pchFileName );
+	V_strcpy_safe( m_CurrentChallengeNames.szMapName, pchMapName );
+	V_strcpy_safe( m_CurrentChallengeNames.szChallengeName, pchChallengeName );
 }
 
 void CBonusMapsDatabase::GetCurrentChallengeNames( char *pchFileName, char *pchMapName, char *pchChallengeName )
@@ -610,9 +610,9 @@ bool CBonusMapsDatabase::SetBooleanStatus( const char *pchName, int iIndex, bool
 bool CBonusMapsDatabase::UpdateChallengeBest( const char *pchFileName, const char *pchMapName, const char *pchChallengeName, int iBest )
 {
 	BonusMapChallenge_t challenge;
-	Q_strcpy( challenge.szFileName, pchFileName );
-	Q_strcpy( challenge.szMapName, pchMapName );
-	Q_strcpy( challenge.szChallengeName, pchChallengeName );
+	V_strcpy_safe( challenge.szFileName, pchFileName );
+	V_strcpy_safe( challenge.szMapName, pchMapName );
+	V_strcpy_safe( challenge.szChallengeName, pchChallengeName );
 	challenge.iBest = iBest;
 
 	bool bChanged = ::UpdateChallengeBest( m_pBonusMapSavedData->FindKey( "bonusfiles", true ), challenge );
@@ -634,7 +634,7 @@ float CBonusMapsDatabase::GetCompletionPercentage( void )
 int CBonusMapsDatabase::NumAdvancedComplete( void )
 {
 	char szCurrentPath[_MAX_PATH];
-	Q_strcpy( szCurrentPath, m_szCurrentPath );
+	V_strcpy_safe( szCurrentPath, m_szCurrentPath );
 	int iDirDepth = m_iDirDepth;
 
 	BonusMapsDatabase()->ClearBonusMapsList();
@@ -666,7 +666,7 @@ int CBonusMapsDatabase::NumAdvancedComplete( void )
 void CBonusMapsDatabase::NumMedals( int piNumMedals[ 3 ] )
 {
 	char szCurrentPath[_MAX_PATH];
-	Q_strcpy( szCurrentPath, m_szCurrentPath );
+	V_strcpy_safe( szCurrentPath, m_szCurrentPath );
 	int iDirDepth = m_iDirDepth;
 
 	BonusMapsDatabase()->ClearBonusMapsList();

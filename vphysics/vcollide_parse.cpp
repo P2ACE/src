@@ -48,33 +48,6 @@ static void ReadVector4D( const char *pString, Vector4D& out )
 	out[3] = w;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: parse a token separated by sep
-//-----------------------------------------------------------------------------
-const char *nexttoken( char *token, const char *str, char sep )
-{
-	if ( ( str == NULL ) || ( *str == '\0' ) )
-	{
-		*token = '\0';
-		return NULL;
-	}
-
-	// Copy everything up to the first separator
-	while ( ( *str != sep ) && ( *str != '\0' ) )
-	{
-		*token++ = *str++;
-	}
-	*token = '\0';
-
-	// Advance the pointer unless we hit the end of the input string
-	if ( *str == '\0' )
-	{
-		return str;
-	}
-
-	return ++str;
-}
-
 class CVPhysicsParse : public IVPhysicsKeyParser
 {
 public:
@@ -123,7 +96,7 @@ void CVPhysicsParse::NextBlock( void )
 		m_pText = ParseKeyvalue( m_pText, key, value );
 		if ( !Q_strcmp(value, "{") )
 		{
-			Q_strcpy( m_blockName, key );
+			V_strcpy_safe( m_blockName, key );
 			return;
 		}
 	}

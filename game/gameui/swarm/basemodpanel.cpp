@@ -2406,9 +2406,9 @@ void CBaseModPanel::OnCommand(const char *command)
 				// Construct Steam URL. Pattern is steam://run/<appid>/<language>. (e.g. Ep1 In French ==> steam://run/380/french)
 				Q_strcpy(szSteamURL, "steam://run/");
 				itoa( engine->GetAppID(), szAppId, 10 );
-				Q_strcat( szSteamURL, szAppId, sizeof( szSteamURL ) );
-				Q_strcat( szSteamURL, "/", sizeof( szSteamURL ) );
-				Q_strcat( szSteamURL, pUpdatedAudioLanguage, sizeof( szSteamURL ) );
+				V_strcat_safe( szSteamURL, szAppId );
+				V_strcat_safe( szSteamURL, "/" );
+				V_strcat_safe( szSteamURL, pUpdatedAudioLanguage );
 
 				// Set Steam URL for re-launch in registry. Launcher will check this registry key and exec it in order to re-load the game in the proper language
 				vgui::system()->SetRegistryString("HKEY_CURRENT_USER\\Software\\Valve\\Source\\Relaunch URL", szSteamURL );

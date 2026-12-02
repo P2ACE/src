@@ -209,6 +209,15 @@ PLATFORM_INTERFACE bool DoNewAssertDialog( const tchar *pFile, int line, const t
 #define  AssertFloatEquals( _exp, _expectedValue, _tol )  	AssertMsg2( fabs((_exp) - (_expectedValue)) <= (_tol), _T("Expected %f but got %f!"), (_expectedValue), (_exp) )
 #define  Verify( _exp )           							Assert( _exp )
 #define  VerifyEquals( _exp, _expectedValue )           	AssertEquals( _exp, _expectedValue )
+#ifndef DbgVerify
+#define  DbgVerify( _exp )           						Assert( _exp )
+#endif
+
+#ifdef _DEBUG
+#define DbgAssert( _exp )	Assert( _exp )
+#else
+#define DbgAssert( _exp )	((void)0)
+#endif
 
 #define  AssertMsg(  _exp, _msg )  										AssertMsg_( _exp, _T( _msg ) )
 #define  AssertMsg1( _exp, _msg, a1 )									AssertMsg_( _exp, (const tchar *)(CDbgFmtMsg( _T( _msg ), a1 )) )
@@ -232,6 +241,10 @@ PLATFORM_INTERFACE bool DoNewAssertDialog( const tchar *pFile, int line, const t
 #define  AssertFloatEquals( _exp, _expectedValue, _tol )	((void)0)
 #define  Verify( _exp )										(_exp)
 #define  VerifyEquals( _exp, _expectedValue )           	(_exp)
+#ifndef DbgVerify
+#define  DbgVerify( _exp )									(_exp)
+#endif
+#define  DbgAssert( _exp )									((void)0)
 
 #define  AssertMsg1( _exp, _msg, a1 )									((void)0)
 #define  AssertMsg2( _exp, _msg, a1, a2 )								((void)0)
@@ -245,6 +258,10 @@ PLATFORM_INTERFACE bool DoNewAssertDialog( const tchar *pFile, int line, const t
 #define  AssertMsg9( _exp, _msg, a1, a2, a3, a4, a5, a6, a7, a8, a9 )	((void)0)
 
 #endif // DBGFLAG_ASSERT
+
+// Source2 compatibility macro
+#define AssertDbg( X ) DbgAssert( X )
+#define AssertAnalyze( _exp )								Assert( _exp )
 
 #define STRINGIFY_INTERNAL(x) #x
 #define STRINGIFY(x) STRINGIFY_INTERNAL(x)
@@ -261,7 +278,7 @@ PLATFORM_INTERFACE bool DoNewAssertDialog( const tchar *pFile, int line, const t
 // Channels which map the legacy logging system to the new system.
 
 // Channel for all default Msg/Warning/Error commands.
-DECLARE_LOGGING_CHANNEL( LOG_GENERAL );
+PLATFORM_INTERFACE LoggingChannelID_t LOG_GENERAL;
 // Channel for all asserts.
 DECLARE_LOGGING_CHANNEL( LOG_ASSERT );
 // Channel for all ConMsg and ConColorMsg commands.
@@ -277,6 +294,7 @@ DECLARE_LOGGING_CHANNEL( LOG_DEVELOPER_VERBOSE );
 
 PLATFORM_INTERFACE void Error( const tchar *pMsg, ... ) FMTFUNCTION( 1, 2 );
 PLATFORM_INTERFACE void Error_SpewCallStack( int iMaxCallStackLength, const tchar *pMsg, ... ) FMTFUNCTION( 2, 3 );
+#define Plat_FatalError( ... ) do { Log_Error( LOG_GENERAL, ##__VA_ARGS__ ); Plat_ExitProcess( EXIT_FAILURE ); } while( 0 )
 
 #if defined( DBGFLAG_STRINGS_STRIP ) && !defined( TIER0_DLL_EXPORT )
 

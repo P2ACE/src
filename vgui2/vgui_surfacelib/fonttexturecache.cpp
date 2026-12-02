@@ -332,7 +332,7 @@ bool CFontTextureCache::GetTextureForChars( FontHandle_t hFont, FontDrawType_t t
 				{
 					// build a string representative enough for debugging puproses
 					wchar_t	wch = newChars[i].wch;
-					if ( isprint( wch ) )
+					if ( V_isprint( wch ) )
 					{
 						*pString++ = (char)wch;
 					}

@@ -1495,7 +1495,7 @@ void CRadialMenu::SendCommand( const char *commandStr )
 	{
 		bIsTaunt = true;
 
-		V_strcpy( szClientCmd, commandStr );
+		V_strcpy_safe( szClientCmd, commandStr );
 
 		const char *pchTaunt = commandStr + V_strlen( "taunt" );
 		if ( pchTaunt[ 0 ] == ' ' && pchTaunt[ 1 ] != '\0' )

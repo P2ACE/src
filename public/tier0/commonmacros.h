@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -27,8 +27,6 @@
 // Compares a string with a 4-byte packed ID constant
 #define STRING_MATCHES_ID( p, id )		( (*((int *)(p)) == (id) ) ? true : false )
 #define ID_TO_STRING( id, p )			( (p)[3] = (((id)>>24) & 0xFF), (p)[2] = (((id)>>16) & 0xFF), (p)[1] = (((id)>>8) & 0xFF), (p)[0] = (((id)>>0) & 0xFF) )
-
-#define Q_ARRAYSIZE(p)		(sizeof(p)/sizeof(p[0]))
 
 #define SETBITS(iBitVector, bits)		((iBitVector) |= (bits))
 #define CLEARBITS(iBitVector, bits)		((iBitVector) &= ~(bits))
@@ -144,6 +142,9 @@ char (*RtlpNumberOf( UNALIGNED T (&)[N] ))[N];
 // _ARRAYSIZE is a version useful for anonymous types
 #define ARRAYSIZE(A)    RTL_NUMBER_OF_V2(A)
 #define _ARRAYSIZE(A)   RTL_NUMBER_OF_V1(A)
+
+#define Q_ARRAYSIZE(p)		ARRAYSIZE(p)
+#define V_ARRAYSIZE(p)		ARRAYSIZE(p)
 
 #endif // COMMONMACROS_H
 

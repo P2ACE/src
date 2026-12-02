@@ -307,12 +307,12 @@ inline CVertexBuffer::CVertexBuffer(IDirect3DDevice9 * pD3D, VertexFormat_t fmt,
 	if ( !m_bDynamic )
 	{
 		char name[256];
-		Q_strcpy( name, "TexGroup_global_" );
-		Q_strcat( name, pTextureBudgetName, sizeof(name) );
+		V_strcpy_safe( name, "TexGroup_global_" );
+		V_strcat_safe( name, pTextureBudgetName );
 		m_pGlobalCounter = g_VProfCurrentProfile.FindOrCreateCounter( name, COUNTER_GROUP_TEXTURE_GLOBAL );
 
-		Q_strcpy( name, "TexGroup_frame_" );
-		Q_strcat( name, pTextureBudgetName, sizeof(name) );
+		V_strcpy_safe( name, "TexGroup_frame_" );
+		V_strcat_safe( name, pTextureBudgetName );
 		m_pFrameCounter = g_VProfCurrentProfile.FindOrCreateCounter( name, COUNTER_GROUP_TEXTURE_PER_FRAME );
 	}
 	else

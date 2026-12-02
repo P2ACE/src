@@ -629,11 +629,11 @@ bool CShaderDeviceMgrBase::GetRecommendedVideoConfig( int nAdapter, int nVendorI
 
 	VidMatConfigData_t configData;
 #ifdef POSIX
-	V_strcpy( configData.szFileName, "cfg/moddefaults_mac.txt" );
+	V_strcpy_safe( configData.szFileName, "cfg/moddefaults_mac.txt" );
 #else
-	V_strcpy( configData.szFileName, "cfg\\moddefaults.txt" );
+	V_strcpy_safe( configData.szFileName, "cfg\\moddefaults.txt" );
 #endif
-	V_strcpy( configData.szPathID, "MOD" );
+	V_strcpy_safe( configData.szPathID, "MOD" );
 	configData.pConfigKeys = pConfiguration;
 	configData.nVendorID = nVendorID;
 	configData.nDeviceID = nDeviceID;
@@ -681,13 +681,13 @@ bool CShaderDeviceMgrBase::GetRecommendedConfigurationInfo( int nAdapter, int nD
 
 	VidMatConfigData_t configData;
 #ifdef OSX
-	V_strcpy( configData.szFileName, "../bin/dxsupport_mac.cfg" );
+	V_strcpy_safe( configData.szFileName, "../bin/dxsupport_mac.cfg" );
 #elif LINUX
-	V_strcpy( configData.szFileName, "../bin/dxsupport.cfg" );
+	V_strcpy_safe( configData.szFileName, "../bin/dxsupport.cfg" );
 #else
-	V_strcpy( configData.szFileName, "..\\bin\\dxsupport.cfg" );
+	V_strcpy_safe( configData.szFileName, "..\\bin\\dxsupport.cfg" );
 #endif
-	V_strcpy( configData.szPathID, "GAME" );
+	V_strcpy_safe( configData.szPathID, "GAME" );
 	configData.pConfigKeys = pConfiguration;
 	configData.nVendorID = nVendorID;
 	configData.nDeviceID = nDeviceID;

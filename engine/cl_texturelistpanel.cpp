@@ -2535,7 +2535,7 @@ static inline void ToLowerInplace( char *chBuffer )
 {
 	for ( char *pch = chBuffer; *pch; ++ pch )
 	{
-		if ( isupper( *pch ) )
+		if ( V_isupper( *pch ) )
 			*pch = tolower( *pch );
 	}
 }

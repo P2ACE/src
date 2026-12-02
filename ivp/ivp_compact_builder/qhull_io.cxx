@@ -3758,7 +3758,7 @@ coordT *qh_readpoints(int *numpoints, int *dimension, boolT *ismalloc) {
   if (qh CDDinput) {
     while ((s= fgets(firstline, qh_MAXfirst, qh fin))) {
       linecount++;
-      if (qh HALFspace && linecount == 1 && isdigit(*s)) {
+      if (qh HALFspace && linecount == 1 && V_isdigit(*s)) {
 	dimfeasible= qh_strtol (s, &s);	
 	while (V_isspace(*s))
           s++;
@@ -3785,7 +3785,7 @@ coordT *qh_readpoints(int *numpoints, int *dimension, boolT *ismalloc) {
         s++;
       if (!*s)
         break;
-      if (!isdigit(*s)) {
+      if (!V_isdigit(*s)) {
         if (!*qh rbox_command) {
           strncat(qh rbox_command, s, sizeof (qh rbox_command)-1);
 	  firsttext= linecount;

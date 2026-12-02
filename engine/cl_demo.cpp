@@ -1857,7 +1857,7 @@ void ComputeTimedemoResultsFilename( CFmtStr &fileName, CFmtStr &dateString )
 	char *pGPUName = gpuName.Get();
 	for ( int i = 0; i < gpuName.Length(); i++ )
 	{
-		if ( !isalnum( pGPUName[i] ) )
+		if ( !V_isalnum( pGPUName[i] ) )
 			pGPUName[i] = '_';
 	}
 

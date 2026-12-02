@@ -2317,7 +2317,7 @@ ChunkFileResult_t CMapDoc::LoadAutosaveKeyCallback(const char *szKey, const char
 	{
 		pDoc->m_bIsAutosave = true;
 		char szTempName[MAX_PATH];
-		Q_strcpy( szTempName, szValue );
+		V_strcpy_safe( szTempName, szValue );
 		Q_FixSlashes( szTempName, '\\' );
 		pDoc->m_strAutosavedFrom = szTempName;
 		

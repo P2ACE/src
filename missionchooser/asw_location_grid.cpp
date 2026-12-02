@@ -555,7 +555,7 @@ void CASW_Location::LoadFromKeyValues( KeyValues *pKeys, CUniformRandomStream* p
 {
 	m_iXPos = pKeys->GetInt( "x" );
 	m_iYPos = pKeys->GetInt( "y" );
-	Q_strcpy( m_szMapName, "random" );
+	V_strcpy_safe( m_szMapName, "random" );
 	m_iMinDifficulty = pKeys->GetInt( "MinDifficulty", 1 );
 	m_iMaxDifficulty = pKeys->GetInt( "MaxDifficulty", 100 );
 	m_iCompanyIndex = pKeys->GetInt( "Company", 0 );	

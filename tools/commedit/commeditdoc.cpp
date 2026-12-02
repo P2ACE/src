@@ -106,7 +106,7 @@ bool CCommEditDoc::LoadFromFile( const char *pFileName )
 	{
 		const char *pCommentaryAppend = "_commentary.txt";
 		Q_StripExtension( pFileName, m_pTXTFileName, sizeof(m_pTXTFileName)- strlen(pCommentaryAppend) - 1 );
-		Q_strcat( m_pTXTFileName, pCommentaryAppend, sizeof( m_pTXTFileName ) );
+		V_strcat_safe( m_pTXTFileName, pCommentaryAppend );
 
 		if ( g_pFileSystem->FileExists( m_pTXTFileName ) )
 		{

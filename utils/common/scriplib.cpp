@@ -736,10 +736,10 @@ skipspace:
 	}
 	else
 	{
-		if ( isalpha( *script->script_p ) || *script->script_p == '_' )
+		if ( V_isalpha( *script->script_p ) || *script->script_p == '_' )
 		{
 			// regular token
-			while ( isalnum( *script->script_p ) || *script->script_p == '_' )
+			while ( V_isalnum( *script->script_p ) || *script->script_p == '_' )
 			{
 				*token_p++ = *script->script_p++;
 				if (script->script_p == script->end_p)
@@ -748,10 +748,10 @@ skipspace:
 					Error ("Token too large on line %i\n",scriptline);
 			}
 		}
-		else if ( isdigit( *script->script_p ) || *script->script_p == '.' )
+		else if ( V_isdigit( *script->script_p ) || *script->script_p == '.' )
 		{
 			// regular token
-			while ( isdigit( *script->script_p ) || *script->script_p == '.' )
+			while ( V_isdigit( *script->script_p ) || *script->script_p == '.' )
 			{
 				*token_p++ = *script->script_p++;
 				if (script->script_p == script->end_p)

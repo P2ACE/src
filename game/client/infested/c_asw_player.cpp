@@ -1409,7 +1409,7 @@ void C_ASW_Player::UpdateRoomDetails()
 		pRoom->GetSoundscape( szSoundscape, 64 );
 		if ( szSoundscape[0] && Q_stricmp( szSoundscape, m_szSoundscape ) )
 		{
-			Q_strcpy( m_szSoundscape, szSoundscape );
+			V_strcpy_safe( m_szSoundscape, szSoundscape );
 			// TODO: Set the soundscape in a way that works without cheats enabled (move soundscape class into its .h file, etc.)
 			Msg( "Setting new tile soundscape %s\n", m_szSoundscape );
 			engine->ClientCmd( VarArgs( "playsoundscape %s", m_szSoundscape ) );

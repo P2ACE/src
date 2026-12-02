@@ -457,11 +457,11 @@ int VOX_ParseWordParams(char *psz, voxword_t *pvoxword, int fFirst)
 
 		c = *(++psz);
 		
-		if (!isdigit(c))
+		if (!V_isdigit(c))
 			break;
 
 		// read number
-		while (isdigit(c) && i < sizeof(sznum) - 1)
+		while (V_isdigit(c) && i < sizeof(sznum) - 1)
 		{
 			sznum[i++] = c;
 			c = *(++psz);
@@ -684,7 +684,7 @@ char * VOX_LookupNumber( char *pGroupName, int ipick )
 	int glen = Q_strlen(pGroupName);
 	int slen = Q_strlen("V_NUMBERS");
 	
-	Q_strcpy(sznumbers, "V_NUMBERS");
+	V_strcpy_safe(sznumbers, "V_NUMBERS");
 
 	// insert type character
 	sznumbers[slen] = pGroupName[glen-1];
@@ -1214,7 +1214,7 @@ void VOX_ReplaceVirtualNames( channel_t *pchan )
 
 			// copy word to temp location so we can perform in-place substitutions
 
-			Q_strcpy(szparseword, rgpparseword[i]);
+			V_strcpy_safe(szparseword, rgpparseword[i]);
 
 			// fbymap is true if lookup is performed via mapname instead of via ordinal
 
@@ -1285,11 +1285,11 @@ void VOX_ReplaceVirtualNames( channel_t *pchan )
 						// if not found, allocate new ent, give him a name & number, mark as dead
 						char szgroup1[32];
 						char szgroup2[32];
-						Q_strcpy(szgroup1, "V_MYNAME");
+						V_strcpy_safe(szgroup1, "V_MYNAME");
 						szgroup1[8] = chtype;
 						szgroup1[9] = 0;
 
-						Q_strcpy(szgroup2, "V_MYNUM");
+						V_strcpy_safe(szgroup2, "V_MYNUM");
 						szgroup2[7] = chtype;
 						szgroup2[8] = 0;
 
@@ -1580,7 +1580,7 @@ void VOX_LoadSound( channel_t *pchan, const char *pszin )
 
 	int len = Q_strlen( groupname );
 
-	while ( len > 0 && isdigit( groupname[ len - 1 ] ) )
+	while ( len > 0 && V_isdigit( groupname[ len - 1 ] ) )
 	{
 		groupname[ len - 1 ] = 0;
 		--len;
@@ -1679,7 +1679,7 @@ void VOX_AddNumbers( char *pGroupName, CUtlVector< WordBuf >& list )
 		int glen = Q_strlen(pGroupName);
 		int slen = Q_strlen("V_NUMBERS");
 		
-		Q_strcpy(sznumbers, "V_NUMBERS");
+		V_strcpy_safe(sznumbers, "V_NUMBERS");
 
 		// insert type character
 		sznumbers[slen] = pGroupName[glen-1];
@@ -1810,11 +1810,11 @@ void VOX_BuildVirtualNameList( char *word, CUtlVector< WordBuf >& list )
 			// if not found, allocate new ent, give him a name & number, mark as dead
 			char szgroup1[32];
 			char szgroup2[32];
-			Q_strcpy(szgroup1, "V_MYNAME");
+			V_strcpy_safe(szgroup1, "V_MYNAME");
 			szgroup1[8] = chtype;
 			szgroup1[9] = 0;
 
-			Q_strcpy(szgroup2, "V_MYNUM");
+			V_strcpy_safe(szgroup2, "V_MYNUM");
 			szgroup2[7] = chtype;
 			szgroup2[8] = 0;
 
@@ -2274,11 +2274,11 @@ int VOX_GroupAdd( const char *pSentenceName )
 	int len = strlen( pSentenceName ) - 1;
 
 	// group members end in a number
-	if ( len <= 0 || !isdigit(pSentenceName[len]) )
+	if ( len <= 0 || !V_isdigit(pSentenceName[len]) )
 		return -1;
 
 	// truncate away the index
-	while ( len > 0 && isdigit(pSentenceName[len]) )
+	while ( len > 0 && V_isdigit(pSentenceName[len]) )
 	{
 		len--;
 	}

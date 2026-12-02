@@ -1267,7 +1267,7 @@ bool CTextureManager::ParseTextureExcludeScript( const char *pScriptName )
 		while ( tokenLength > 0 )
 		{
 			tokenLength--;
-			if ( isgraph( szToken[tokenLength] ) )
+			if ( V_isgraph( szToken[tokenLength] ) )
 			{
 				break;
 			}
@@ -1277,7 +1277,7 @@ bool CTextureManager::ParseTextureExcludeScript( const char *pScriptName )
 		// first optional token may be a dimension limit hint
 		int nDimensionsLimit = 0;
 		char *pTextureName = szToken;
-		if ( pTextureName[0] != 0 && isdigit( pTextureName[0] ) )
+		if ( pTextureName[0] != 0 && V_isdigit( pTextureName[0] ) )
 		{
 			nDimensionsLimit = atoi( pTextureName );
 			
@@ -1285,7 +1285,7 @@ bool CTextureManager::ParseTextureExcludeScript( const char *pScriptName )
 			for ( ;; )
 			{
 				char ch = *pTextureName;
-				if ( !ch || ( !isdigit( ch ) && !isspace( ch ) ) )
+				if ( !ch || ( !V_isdigit( ch ) && !V_isspace( ch ) ) )
 				{
 					break;
 				}

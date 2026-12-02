@@ -431,7 +431,7 @@ void MsgFunc_ParticleManagerUpdateEnt( bf_read &msg )
 		particleevent.m_iControlPoint = iControlPoint;
 		particleevent.m_nEncodedHandled = nHandle;
 		particleevent.m_iAttachType = iAttachType;
-		V_strcpy( particleevent.m_szAttachmentName, szAttachmentName );
+		V_strcpy_safe( particleevent.m_szAttachmentName, szAttachmentName );
 
 		GetParticleManager()->AddEventToQueue( particleevent );
 	}
@@ -470,6 +470,6 @@ CDOTA_QueuedParticleEvent::CDOTA_QueuedParticleEvent( int iEventType, int iSlot,
 
 	m_bExecuted = false;
 	
-	V_strcpy( m_szParticleName, pszParticleName );
-	V_strcpy( m_szAttachmentName, pszAttachmentName );
+	V_strcpy_safe( m_szParticleName, pszParticleName );
+	V_strcpy_safe( m_szAttachmentName, pszAttachmentName );
 }

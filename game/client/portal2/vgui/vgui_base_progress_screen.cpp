@@ -115,7 +115,7 @@ bool CProgressSignScreenKeys::SetupStartupSequenecs()
 
 	//Add the default flicker to the vector
 	ProgressSignStartupSequence_t defaultSequence;
-	Q_strcpy( defaultSequence.m_szName, DEFAULT_INFO_PANEL_STARTUP_SEQUENCE );
+	V_strcpy_safe( defaultSequence.m_szName, DEFAULT_INFO_PANEL_STARTUP_SEQUENCE );
 	defaultSequence.m_flFlickerRateMin = 0.2f;
 	defaultSequence.m_flFlickerRateMax = 0.65f;
 	defaultSequence.m_flFlickerQuickMin = 0.02f;
@@ -140,7 +140,7 @@ bool CProgressSignScreenKeys::SetupStartupSequenecs()
 
 				//The name of the sequence
 				const char *pszName = pSequenceKey->GetName();
-				Q_strcpy( startupSequence.m_szName, pszName );
+				V_strcpy_safe( startupSequence.m_szName, pszName );
 
 				//Setup all the fields for the startup sequence
 				SetSequenceFieldFromKey( pSequenceKey, "flicker_rate_min", startupSequence.m_flFlickerRateMin );

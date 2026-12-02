@@ -1146,23 +1146,23 @@ bool CGame::CreateGameWindow( void )
 
 	if ( IsOpenGL() )
 	{
-		V_strcat( windowName, " - OpenGL", sizeof( windowName ) );
+		V_strcat_safe( windowName, " - OpenGL" );
 	}
 
 #if PIX_ENABLE || defined( PIX_INSTRUMENTATION )
 	// PIX_ENABLE/PIX_INSTRUMENTATION is a big slowdown (that should never be checked in, but sometimes is by accident), so add this to the Window title too.
-	V_strcat( windowName, " - PIX_ENABLE", sizeof( windowName ) );
+	V_strcat_safe( windowName, " - PIX_ENABLE" );
 #endif
 
 	const char *p = CommandLine()->ParmValue( "-window_name_suffix", "" );
 	if ( p && V_strlen( p ) )
 	{
-		V_strcat( windowName, " - ", sizeof( windowName ) );
-		V_strcat( windowName, p, sizeof( windowName ) );
+		V_strcat_safe( windowName, " - " );
+		V_strcat_safe( windowName, p );
 	}
 
 #ifdef PLATFORM_64BITS
-	V_strcat( windowName, " - 64 Bit", sizeof( windowName ) );
+	V_strcat_safe( windowName, " - 64 Bit" );
 #endif
 		
 #if defined( WIN32 ) && !defined( USE_SDL )

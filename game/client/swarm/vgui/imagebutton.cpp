@@ -68,7 +68,7 @@ ImageButton::~ImageButton()
 
 void ImageButton::SetButtonTexture(const char *szFilename)
 {
-	Q_strcpy(m_szButtonTexture, szFilename);
+	V_strcpy_safe(m_szButtonTexture, szFilename);
 	if ((!IsCursorOver() || !m_bButtonEnabled) && m_pBackdrop)
 	{
 		m_pBackdrop->SetImage(szFilename);
@@ -79,7 +79,7 @@ void ImageButton::SetButtonTexture(const char *szFilename)
 
 void ImageButton::SetButtonOverTexture(const char *szFilename)
 {
-	Q_strcpy(m_szButtonOverTexture, szFilename);
+	V_strcpy_safe(m_szButtonOverTexture, szFilename);
 	if (IsCursorOver() && m_bButtonEnabled && m_pBackdrop)
 	{
 		m_pBackdrop->SetImage(szFilename);

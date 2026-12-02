@@ -127,7 +127,7 @@ bool C_SceneEntity::GetHWMorphSceneFileName( const char *pFilename, char *pHWMFi
 
 	// Find the hardware morph scene name and pass that along as well.
 	char szScene[MAX_PATH];
-	V_strcpy( szScene, pFilename );
+	V_strcpy_safe( szScene, pFilename );
 
 	char szSceneHWM[MAX_PATH];
 	szSceneHWM[0] = '\0';
@@ -137,17 +137,17 @@ bool C_SceneEntity::GetHWMorphSceneFileName( const char *pFilename, char *pHWMFi
 	{
 		if ( !V_stricmp( pszToken, "low" ) )
 		{
-			V_strcat( szSceneHWM, "high", sizeof( szSceneHWM ) );
+			V_strcat_safe( szSceneHWM, "high" );
 		}
 		else
 		{
-			V_strcat( szSceneHWM, pszToken, sizeof( szSceneHWM ) );
+			V_strcat_safe( szSceneHWM, pszToken );
 		}
 
 		pszToken = strtok( NULL, "/\\" );
 		if ( pszToken != NULL )
 		{
-			V_strcat( szSceneHWM, "\\", sizeof( szSceneHWM ) );
+			V_strcat_safe( szSceneHWM, "\\" );
 		}
 	}
 
@@ -218,12 +218,12 @@ void C_SceneEntity::SetupClientOnlyScene( const char *pszFilename, C_BaseFlex *p
 
 	char szFilename[128];
 	Assert( V_strlen( pszFilename ) < 128 );
-	V_strcpy( szFilename, pszFilename );
+	V_strcpy_safe( szFilename, pszFilename );
 
 	char szSceneHWM[128];
 	if ( GetHWMorphSceneFileName( szFilename, szSceneHWM ) )
 	{
-		V_strcpy( szFilename, szSceneHWM );
+		V_strcpy_safe( szFilename, szSceneHWM );
 	}
 
 	Assert( szFilename && szFilename[ 0 ] );
@@ -324,12 +324,12 @@ void C_SceneEntity::PostDataUpdate( DataUpdateType_t updateType )
 	char const *str = GetSceneFileName();
 	char szFilename[MAX_PATH];
 	Assert( V_strlen( str ) < MAX_PATH );
-	V_strcpy( szFilename, str );
+	V_strcpy_safe( szFilename, str );
 
 	char szSceneHWM[MAX_PATH];
 	if ( GetHWMorphSceneFileName( szFilename, szSceneHWM ) )
 	{
-		V_strcpy( szFilename, szSceneHWM );
+		V_strcpy_safe( szFilename, szSceneHWM );
 	}
 
 	if ( updateType == DATA_UPDATE_CREATED )

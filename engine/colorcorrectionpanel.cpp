@@ -669,7 +669,7 @@ CCurvesColorOperation::CCurvesColorOperation() : m_ControlPoints()
 	m_bEnable = true;
 	UpdateOutColorArray();
 
-	Q_strcpy( m_pName, "Curves" );
+	V_strcpy_safe( m_pName, "Curves" );
 }
 
 
@@ -1240,7 +1240,7 @@ public:
 	virtual void Release() { delete this; }
 
 	virtual const char *GetName()			  { return m_pName; }
-	virtual void SetName( const char *pName ) { Q_strcpy( m_pName, pName ); }
+	virtual void SetName( const char *pName ) { V_strcpy_safe( m_pName, pName ); }
 
 	virtual ColorCorrectionTool_t ToolID() { return CC_TOOL_LEVELS; }
 
@@ -1321,7 +1321,7 @@ CLevelsColorOperation::CLevelsColorOperation( CColorOperationList *pList ) : m_p
 	m_bEnable = true;
 	UpdateOutputLevelArray();
 
-	Q_strcpy( m_pName, "Levels" );
+	V_strcpy_safe( m_pName, "Levels" );
 }
 
 
@@ -2340,7 +2340,7 @@ public:
 	virtual void Release() { delete this; }
 
 	virtual const char *GetName()			  { return m_pName; }
-	virtual void SetName( const char *pName ) { Q_strcpy( m_pName, pName ); }
+	virtual void SetName( const char *pName ) { V_strcpy_safe( m_pName, pName ); }
 
 	virtual ColorCorrectionTool_t ToolID() { return CC_TOOL_SELECTED_HSV; }
 
@@ -2425,7 +2425,7 @@ CSelectedHSVOperation::CSelectedHSVOperation( CColorOperationList *pList ) : m_p
 
 	m_bEnable = true;
 
-	Q_strcpy( m_pName, "HSV" );
+	V_strcpy_safe( m_pName, "HSV" );
 }
 
 
@@ -3494,7 +3494,7 @@ public:
 	virtual void Release() { delete this; }
 
 	virtual const char *GetName()			  { return m_pName; }
-	virtual void SetName( const char *pName ) { Q_strcpy( m_pName, pName ); }
+	virtual void SetName( const char *pName ) { V_strcpy_safe( m_pName, pName ); }
 
 	virtual ColorCorrectionTool_t ToolID() { return CC_TOOL_LOOKUP; }
 
@@ -3549,8 +3549,8 @@ CColorLookupOperation::CColorLookupOperation( )
 	m_LookupTable = 0;
 	m_flBlendFactor = 1.0f;
 
-	Q_strcpy( m_pName, "Lookup" );
-	Q_strcpy( m_pFilename, "" );
+	V_strcpy_safe( m_pName, "Lookup" );
+	V_strcpy_safe( m_pFilename, "" );
 }
 
 
@@ -3674,7 +3674,7 @@ void CColorLookupOperation::LoadLookupTable( const char *pFilename )
 
 	g_pFileSystem->Close( file_handle );
 
-	Q_strcpy( m_pFilename, pFilename );
+	V_strcpy_safe( m_pFilename, pFilename );
 
 	colorcorrectiontools->UpdateColorCorrection();
 }
@@ -3909,7 +3909,7 @@ public:
 	virtual void Release() { delete this; }
 
 	virtual const char *GetName()			  { return m_pName; }
-	virtual void SetName( const char *pName ) { Q_strcpy( m_pName, pName ); }
+	virtual void SetName( const char *pName ) { V_strcpy_safe( m_pName, pName ); }
 
 	virtual ColorCorrectionTool_t ToolID() { return CC_TOOL_BALANCE; }
 
@@ -3996,7 +3996,7 @@ CColorBalanceOperation::CColorBalanceOperation( )
 
 	CreateLookupTables( );
 
-	Q_strcpy( m_pName, "Balance" );
+	V_strcpy_safe( m_pName, "Balance" );
 }
 
 

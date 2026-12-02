@@ -676,7 +676,7 @@ void CAVIMaterial::CreateProceduralMaterial( const char *pMaterialName )
 {
 	// FIXME: gak, this is backwards.  Why doesn't the material just see that it has a funky basetexture?
 	char vmtfilename[ 512 ];
-	Q_strcpy( vmtfilename, pMaterialName );
+	V_strcpy_safe( vmtfilename, pMaterialName );
 	Q_SetExtension( vmtfilename, ".vmt", sizeof( vmtfilename ) );
 
 	KeyValues *pVMTKeyValues = new KeyValues( "UnlitGeneric" );

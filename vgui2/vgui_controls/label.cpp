@@ -180,7 +180,7 @@ wchar_t Label::CalculateHotkey(const char *text)
 			{
 				break;
 			}
-			else if (isalnum(*ch))
+			else if (V_isalnum(*ch))
 			{
 				// found the hotkey
 				return (wchar_t)tolower(*ch);

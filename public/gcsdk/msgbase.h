@@ -858,8 +858,8 @@ void CMsgBase_t<MSG_HEADER_TYPE>::PacketDump()
 		{
 			szText[nIndex+1] = '\n';
 			szText[nIndex+2] = 0;
-			Q_strcat( szLine, "; ", sizeof(szLine) );
-			Q_strcat( szLine, szText, sizeof(szLine) );
+			V_strcat_safe( szLine, "; " );
+			V_strcat_safe( szLine, szText );
 			EmitInfo( SPEW_NETWORK, SPEW_NEVER, LOG_ALWAYS, szLine );
 			szLine[0]=0;
 		}
@@ -885,8 +885,8 @@ void CMsgBase_t<MSG_HEADER_TYPE>::PacketDump()
 		{
 			szText[nIndex+1] = '\n';
 			szText[nIndex+2] = 0;
-			Q_strcat( szLine, " ; ", sizeof(szLine) );
-			Q_strcat( szLine, szText, sizeof(szLine) );
+			V_strcat_safe( szLine, " ; " );
+			V_strcat_safe( szLine, szText );
 			EmitInfo( SPEW_NETWORK, SPEW_NEVER, LOG_ALWAYS, szLine );
 			szLine[0]=0;
 		}

@@ -667,7 +667,7 @@ void CMapReslistGenerator::OnModelPrecached(const char *relativePathFileName)
 void CMapReslistGenerator::OnSoundPrecached(const char *relativePathFileName)
 {
 	// skip any special characters
-	if (!isalnum(relativePathFileName[0]))
+	if (!V_isalnum(relativePathFileName[0]))
 	{
 		++relativePathFileName;
 	}

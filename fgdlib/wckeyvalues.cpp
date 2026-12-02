@@ -186,7 +186,7 @@ void StripEdgeWhiteSpace(char *psz)
 
 	char *pszBase = psz;
 
-	while (isspace(*psz))
+	while (V_isspace(*psz))
 	{
 		psz++;
 	}
@@ -195,7 +195,7 @@ void StripEdgeWhiteSpace(char *psz)
 	
 	if ( iLen >= 0 )
 	{
-		while (isspace(psz[iLen]))
+		while (V_isspace(psz[iLen]))
 		{
 			psz[iLen--] = 0;
 		}

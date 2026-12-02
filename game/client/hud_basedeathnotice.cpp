@@ -569,7 +569,7 @@ CHudTexture *CHudBaseDeathNotice::GetIcon( const char *szIcon, bool bInvert )
 	{
 		// change prefix from d_ to dneg_
 		char szIconTmp[255] = "dneg_";
-		V_strcat( szIconTmp, szIcon+2, ARRAYSIZE( szIconTmp ) );
+		V_strcat_safe( szIconTmp, szIcon+2 );
 		CHudTexture *pIcon = HudIcons().GetIcon( szIconTmp );
 		// return inverted version if found
 		if ( pIcon )

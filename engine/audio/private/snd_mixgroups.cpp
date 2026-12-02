@@ -217,7 +217,7 @@ void MXR_SetCurrentSoundMixer( const char *szsoundmixer )
 			g_isoundmixer = i;
 
 			// save new current sound mixer name
-			Q_strcpy(g_szsoundmixer_cur, szsoundmixer);
+			V_strcpy_safe(g_szsoundmixer_cur, szsoundmixer);
 
 			return;
 		}
@@ -1933,7 +1933,7 @@ const char *MXR_ParseSoundMixer(const char *pstart, soundmixer_t *pmixer)
 
 	// lookup mixgroupid for groupname
 	char szgroupname[CMXRNAMEMAX];
-	Q_strcpy(szgroupname, com_token);
+	V_strcpy_safe(szgroupname, com_token);
 
 	//	int mixgroupid = MXR_GetMixgroupFromName( com_token );
 

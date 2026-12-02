@@ -352,7 +352,7 @@ bool CCreateMultiplayerGameServerPage::BadRconChars(const char *pass)
 
 	for(unsigned int i=0;i<strlen(pass);i++)
 	{
-		bad |= !( isalnum(pass[i]) ? true : false );
+		bad |= !( V_isalnum(pass[i]) ? true : false );
 	}
 	return bad;
 }

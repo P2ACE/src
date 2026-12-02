@@ -33,7 +33,7 @@ public:
 	{
 		char szAttachment[ 256 ];
 
-		Q_strcpy( szAttachment, "addon_head" );
+		V_strcpy_safe( szAttachment, "addon_head" );
 		if( IsAddOnAttachmentAvailable(pHost, szAttachment) )
 		{
 			Q_strcpy( pchAttachment, szAttachment );

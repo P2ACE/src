@@ -82,7 +82,7 @@ void LogMultiline(bool input, char const *label, const char * data, size_t len) 
 		size_t line_len = MIN(len, LINE_SIZE);
 		for (size_t i=0; i<line_len; ++i) {
 			unsigned char ch = static_cast<unsigned char>(data[i]);
-			asc_line[i] = ( isprint(ch) && !iscntrl(ch) ) ? data[i] : '.';
+			asc_line[i] = ( V_isprint(ch) && !V_iscntrl(ch) ) ? data[i] : '.';
 			hex_line[i*2 + i/4] = HEX[ch >> 4];
 			hex_line[i*2 + i/4 + 1] = HEX[ch & 0xf];
 		}
@@ -359,44 +359,6 @@ bool ShouldChecksumPackets()
 	return NET_IsMultiplayer();
 }
 
-// Tells if it's ok for us to send this file to someone.
-static bool IsSafeFileToDownload( const char *pFilename )
-{
-	// No absolute paths or weaseling up the tree with ".." allowed.
-	if ( V_strstr( pFilename, ":" )
-		|| V_strstr( pFilename, ".." ) )
-	{
-		return false;
-	}
-
-	// Only files with 3-letter extensions allowed.
-	const char *pExt = V_strrchr( pFilename, '.' );
-
-	// INFESTED_DLL - Alien Swarm wants to allow downloading .layout files
-	if ( pExt && !V_stricmp( pExt, ".layout" ) )
-		return true;
-
-	if ( !pExt || V_strlen( pExt ) != 4 )
-		return false;
-
-	// Don't allow any of these extensions.
-	if ( V_stricmp( pExt, ".cfg" ) == 0
-		|| V_stricmp( pExt, ".lst" ) == 0
-		|| V_stricmp( pExt, ".exe" ) == 0
-		|| V_stricmp( pExt, ".vbs" ) == 0
-		|| V_stricmp( pExt, ".com" ) == 0
-		|| V_stricmp( pExt, ".bat" ) == 0
-		|| V_stricmp( pExt, ".dll" ) == 0
-		|| V_stricmp( pExt, ".ini" ) == 0
-		|| V_stricmp( pExt, ".log" ) == 0 )
-	{
-		return false;
-	}
-
-	// Word.
-	return true;
-}
-
 bool CNetChan::IsLoopback() const
 {
 	return remote_address.IsLoopback();		
@@ -650,7 +612,7 @@ bool CNetChan::SendFile(const char *filename, unsigned int transferID, bool bIsR
 		return true;
 
 	// Don't transfer exe, vbs, com, bat-type files.
-	if ( !IsValidFileTransferExtension( filename ) )
+	if ( !IsValidFileForTransfer( filename ) )
 		return false;
 
 	if ( !CreateFragmentsFromFile( filename, FRAG_FILE_STREAM, transferID, bIsReplayDemoFile ) )
@@ -2178,7 +2140,7 @@ bool CNetChan::ProcessControlMessage( int cmd, bf_read &buf)
 			unsigned int transferID = buf.ReadUBitLong( 32 );
 			buf.ReadString( string, sizeof(string) );
 			bool bIsReplayDemoFile = buf.ReadOneBit() != 0;
-			if ( buf.ReadOneBit() != 0 && IsSafeFileToDownload( string ) )
+			if ( buf.ReadOneBit() != 0 && IsValidFileForTransfer( string ) )
 			{
 				m_MessageHandler->FileRequested( string, transferID, bIsReplayDemoFile );
 			}
@@ -3433,52 +3395,86 @@ int CNetChan::IncrementSplitPacketSequence()
 	return ++m_nSplitPacketSequence;
 }
 
-bool CNetChan::IsValidFileTransferExtension( const char *pFilename )
+bool CNetChan::IsValidFileForTransfer( const char *pszFilename )
 {
-	const char *extension = strrchr( pFilename, '.' );
+	if ( !pszFilename || !pszFilename[0] )
+		return false;
+
+	// No absolute paths or weaseling up the tree with ".." allowed.
+	if ( !COM_IsValidPath( pszFilename ) || V_IsAbsolutePath( pszFilename ) )
+		return false;
+
+	char szTemp[MAX_PATH];
+	int l = V_strlen( pszFilename );
+	if ( l >= sizeof(szTemp) )
+		return false;
+	V_strcpy_safe( szTemp, pszFilename );
+	V_FixSlashes( szTemp, '/' );
+	if ( szTemp[l-1] == '/' )
+		return false;
+
+	if (
+		V_stristr( pszFilename, "lua/" )
+		|| V_stristr( pszFilename, "gamemodes/" )
+		|| V_stristr( pszFilename, "scripts/" )
+		|| V_stristr( pszFilename, "addons/" )
+		|| V_stristr( pszFilename, "cfg/" )
+		|| V_stristr( pszFilename, "~/" )
+		|| V_stristr( pszFilename, "gamemodes.txt" )
+		)
+		return false;
+
+	// Allow only bsp and nav file transfers to not overwrite any assets in maps directory
+	if ( V_stristr( pszFilename, "maps/" ) &&
+		!V_stristr( pszFilename, ".bsp" ) &&
+		!V_stristr( pszFilename, ".ain" ) &&
+		!V_stristr( pszFilename, ".nav" )
+			)
+		return false;
+
+	const char *extension = V_strrchr( pszFilename, '.' );
 	if ( !extension )
 		return false;
 
 	// INFESTED_DLL - Alien Swarm wants to allow downloading .layout files
-	if ( !Q_strcasecmp( extension, ".layout" ) )
+	if ( !V_stricmp( extension, ".layout" ) )
 		return true;
-	
-	int baseLen = strlen( extension );
+
+	int baseLen = V_strlen( extension );
 	if ( baseLen > 4 || baseLen < 3 )
 		return false;
 
-	if ( !Q_strcasecmp( extension, ".cfg" ) )
-		return false;
+	// are there any spaces in the extension? (windows exploit)
+	const char *pChar = extension;
+	while ( *pChar )
+	{
+		if ( V_isspace( *pChar ) )
+		{
+			return false;
+		}
 
-	if ( !Q_strcasecmp( extension, ".lst" ) )
-		return false;
+		++pChar;
+	}
 
-	if ( !Q_strcasecmp( extension, ".exe" ) )
+	if ( !Q_strcasecmp( extension, ".cfg" ) ||
+		!Q_strcasecmp( extension, ".lst" ) ||
+		!Q_strcasecmp( extension, ".lmp" ) ||
+		!Q_strcasecmp( extension, ".exe" ) ||
+		!Q_strcasecmp( extension, ".vbs" ) ||
+		!Q_strcasecmp( extension, ".com" ) ||
+		!Q_strcasecmp( extension, ".bat" ) ||
+		!Q_strcasecmp( extension, ".dll" ) ||
+		!Q_strcasecmp( extension, ".ini" ) ||
+		!Q_strcasecmp( extension, ".log" ) ||
+		!Q_strcasecmp( extension, ".lua" ) ||
+		!Q_strcasecmp( extension, ".nut" ) ||
+		!Q_strcasecmp( extension, ".vdf" ) ||
+		!Q_strcasecmp( extension, ".smx" ) ||
+		!Q_strcasecmp( extension, ".gcf" ) ||
+		!Q_strcasecmp( extension, ".sys" ) )
+	{
 		return false;
-
-	if ( !Q_strcasecmp( extension, ".vbs" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".com" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".bat" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".dll" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".ini" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".log" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".lua" ) )
-		return false;
-
-	if ( !Q_strcasecmp( extension, ".vdf" ) )
-		return false;
+	}
 
 	return true;
 }

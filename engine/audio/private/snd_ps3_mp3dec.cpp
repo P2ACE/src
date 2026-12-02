@@ -186,7 +186,7 @@ void Mp3DecMgr::StartMsfTest( const char * pInputFile, const char *pExt, int nMo
 	}
 	else
 	{
-		V_strcpy( outputFile, "<null>" );
+		V_strcpy_safe( outputFile, "<null>" );
 	}
 
 	while( GetWorkerJobParams()->m_nWorkers > 1 )

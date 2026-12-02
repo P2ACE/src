@@ -136,8 +136,8 @@ CTextWindow::~CTextWindow()
 
 void CTextWindow::Reset( void )
 {
-	Q_strcpy( m_szTitle, "This could be your Title." );
-	Q_strcpy( m_szMessage, "Just for 10 Euros a week!" );
+	V_strcpy_safe( m_szTitle, "This could be your Title." );
+	V_strcpy_safe( m_szMessage, "Just for 10 Euros a week!" );
 	m_szExitCommand[0] = 0;
 
 	if ( m_bMiniMode )

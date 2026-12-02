@@ -1920,7 +1920,7 @@ InputCursorHandle_t CSDLMgr::LoadCursorFromFile( const char *pchFileName )
 	// animated or scaling cursors).
 	char path[PATH_MAX];
 	V_StripExtension( pchFileName, path, sizeof( path ) );
-	V_strcat( path, ".bmp", sizeof( path ) );
+	V_strcat_safe( path, ".bmp" );
 
 	SDL_Surface *surface = SDL_LoadBMP( path );
 	if ( surface == NULL )

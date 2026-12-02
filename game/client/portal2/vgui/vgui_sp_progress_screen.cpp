@@ -172,7 +172,7 @@ void CVGUI_SP_ProgressSignScreen::UpdateLevelData( void )
 	else
 	{
 		//Store the current level name
-		Q_strcpy( m_pszCurrentLevelName, pszCurrentLevelName );
+		V_strcpy_safe( m_pszCurrentLevelName, pszCurrentLevelName );
 	}
 
 	//Reset the data

@@ -57,7 +57,7 @@ ConVar sv_portal_placement_never_bump("sv_portal_placement_never_bump", "0", FCV
 bool IsMaterialInList( const csurface_t &surface, char *g_ppszMaterials[] )
 {
 	char szLowerName[ 256 ];
-	Q_strcpy( szLowerName, surface.name );
+	V_strcpy_safe( szLowerName, surface.name );
 	Q_strlower( szLowerName );
 
 	int iMaterial = 0;

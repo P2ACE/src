@@ -244,7 +244,7 @@ void ObjectiveMap::SetMap(const char * levelname)
 	}
 
 	// strip the vgui/ off the start
-	Q_strcpy(mapname, m_MapKeyValues->GetString("briefingmaterial"));
+	V_strcpy_safe(mapname, m_MapKeyValues->GetString("briefingmaterial"));
 	k = 0; slash_pos = 4;
 	len = Q_strlen(mapname);
 	for (int i = slash_pos+1;i<len && k<MAX_PATH;i++)
@@ -274,7 +274,7 @@ void ObjectiveMap::FindMapMarks()
 	m_iNumMapMarks = 0;
 	// get the objective's map marking string
 	char buffer[256];
-	Q_strcpy(buffer, m_pObjective->GetMapMarkings());
+	V_strcpy_safe(buffer, m_pObjective->GetMapMarkings());
 
 	bool bFoundMark = true;
 	int pos = 0;

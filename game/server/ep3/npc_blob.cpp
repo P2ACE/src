@@ -11962,7 +11962,7 @@ void CNPC_Blob::InputRevertPhysParamState( inputdata_t &inputdata )
 void CNPC_Blob::InputForceThroughPipe( inputdata_t &inputdata )
 {
 	char szEntrancePipe[ 256 ];
-	Q_strcpy( szEntrancePipe, inputdata.value.String() );
+	V_strcpy_safe( szEntrancePipe, inputdata.value.String() );
 
 	char *pchExitPipe = const_cast<char *>( Q_strnchr( szEntrancePipe, ' ', sizeof( szEntrancePipe ) ) );
 

@@ -375,7 +375,7 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 		int tempLen = len + 2;
 		char *localString = (char *)stackalloc( tempLen );
 		Q_strncpy( localString, pMessage->pMessage, tempLen );
-		if (len > 0 && iscntrl(localString[len - 1]))
+		if (len > 0 && V_iscntrl(localString[len - 1]))
 		{
 			localString[len - 1] = 0;
 		}

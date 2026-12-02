@@ -616,7 +616,7 @@ class CFileAsyncDirectoryScanJob : public CFileAsyncJob
 			m_pCompletionCallback = pDoneCallback;
 			m_bRecurse = bRecurseDirs;
 			m_pContext = pContext;
-			V_strcpy( m_SearchSpec, pSearchSpec );
+			V_strcpy_safe( m_SearchSpec, pSearchSpec );
 			V_memset( m_CurPath, 0, sizeof (m_CurPath) );
 		
 		}
@@ -639,7 +639,7 @@ JobStatus_t CFileAsyncDirectoryScanJob::DoExecute()
 	FileFindHandle_t findSession = -1;
 	
 	// Save off the current path
-	V_strcpy( m_CurPath, m_SearchSpec );
+	V_strcpy_safe( m_CurPath, m_SearchSpec );
 	V_StripFilename( m_CurPath );
 	
 	const char *pFileName = g_pFullFileSystem->FindFirst( m_SearchSpec, &findSession );

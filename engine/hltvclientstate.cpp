@@ -218,8 +218,8 @@ bool CHLTVClientState::SetSignonState ( int state, int count, NET_SignonState *m
 
 											// let server know that we are a proxy server:
 											NetMessageCvar_t acvar;
-											Q_strcpy( acvar.name, "tv_relay" );
-											Q_strcpy( acvar.value, "1" );
+											V_strcpy_safe( acvar.name, "tv_relay" );
+											V_strcpy_safe( acvar.value, "1" );
 											convars.m_ConVars.AddToTail( acvar );
 
 											m_NetChannel->SendNetMsg( convars );

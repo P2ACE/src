@@ -1157,7 +1157,7 @@ void CAlienSwarm::LevelInitPreEntity()
 	// nothing
 #else
 	char mapName[255];
-	Q_strcpy( mapName, STRING(gpGlobals->mapname) );
+	V_strcpy_safe( mapName, STRING(gpGlobals->mapname) );
 	InitializeRandomMissionLayoutAndOtherThingsFromMapName( mapName );
 
 	// hack to reinit squirrel tables until we can get them persistenting across level loads
@@ -1175,7 +1175,7 @@ void CAlienSwarm::LevelInitPostEntity()
 	Q_FileBase( engine->GetLevelName(), mapName, sizeof(mapName) );	
 	InitializeRandomMissionLayoutAndOtherThingsFromMapName( mapName );
 #else
-	Q_strcpy( mapName, STRING(gpGlobals->mapname) );
+	V_strcpy_safe( mapName, STRING(gpGlobals->mapname) );
 	g_pAINetworkManager->GetEditOps()->DrawHull( HULL_MEDIUMBIG );	// default to viewing alien drone connections
 	m_bCreateItemStores = asw_force_store.GetBool();
 #endif

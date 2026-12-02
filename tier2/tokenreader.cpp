@@ -285,7 +285,7 @@ trtoken_t TokenReader::NextToken(char *pszStore, int nSize)
 	//
 	// Integers consist of numbers with an optional leading minus sign.
 	//
-	if (isdigit(ch) || (ch == '-'))
+	if (V_isdigit(ch) || (ch == '-'))
 	{
 		do
 		{
@@ -302,12 +302,12 @@ trtoken_t TokenReader::NextToken(char *pszStore, int nSize)
 				m_file.GetChar();	// used char
 				return TOKENERROR;
 			}
-		} while (isdigit(ch));
+		} while (V_isdigit(ch));
 		
 		//
 		// No identifier characters are allowed contiguous with numbers.
 		//
-		if (isalpha(ch) || (ch == '_'))
+		if (V_isalpha(ch) || (ch == '_'))
 		{
 			m_file.GetChar();	// used char
 			return TOKENERROR;
@@ -321,7 +321,7 @@ trtoken_t TokenReader::NextToken(char *pszStore, int nSize)
 	// Identifiers consist of a consecutive string of alphanumeric
 	// characters and underscores.
 	//
-	while ( isalpha(ch) || isdigit(ch) || (ch == '_') )
+	while ( V_isalpha(ch) || V_isdigit(ch) || (ch == '_') )
 	{
 		if ( (pszStore - pStart + 1) < nSize )
 		{

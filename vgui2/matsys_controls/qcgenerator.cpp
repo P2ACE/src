@@ -136,15 +136,15 @@ void QCInfo::SyncFromControls()
 
     pTargetField = pQCGenerator->FindChildByName( "collisionSMDField" );
 	((TextEntry *)pTargetField)->GetText( tempText, MAX_PATH );	
-	Q_strcpy( pszCollisionPath, tempText );
+	V_strcpy_safe( pszCollisionPath, tempText );
 
 	pTargetField = pQCGenerator->FindChildByName( "surfacePropertyDropDown" );
 	((ComboBox *)pTargetField)->GetText( tempText, MAX_PATH );
-    Q_strcpy( pszSurfaceProperty, tempText );
+    V_strcpy_safe( pszSurfaceProperty, tempText );
 
 	pTargetField = pQCGenerator->FindChildByName( "materialsField" );
 	((TextEntry *)pTargetField)->GetText( tempText, MAX_PATH );
-	Q_strcpy( pszMaterialPath, tempText );
+	V_strcpy_safe( pszMaterialPath, tempText );
 
 	LODs.RemoveAll();
 	pTargetField = pQCGenerator->FindChildByName( "LODList" );
@@ -154,7 +154,7 @@ void QCInfo::SyncFromControls()
 		KeyValues *key = ((ListPanel *)pTargetField)->GetItem( i );
 		LODInfo newLOD;
 
-		Q_strcpy( newLOD.pszFilename, key->GetString( "SMD" ) );
+		V_strcpy_safe( newLOD.pszFilename, key->GetString( "SMD" ) );
 		newLOD.iLOD = key->GetInt( "LOD" );		
         LODs.AddToTail( newLOD );
 	}
@@ -414,7 +414,7 @@ void CQCGenerator::OnKeyCodeTyped( KeyCode code )
 
 void CQCGenerator::OnBrowse( KeyValues *data )
 {
-    Q_strcpy( m_szTargetField, data->GetString( "targetField" ) );
+    V_strcpy_safe( m_szTargetField, data->GetString( "targetField" ) );
 	const char *filter = data->GetString( "filter" );
 	
 	if ( Q_strlen( filter ) == 0 )
@@ -667,8 +667,8 @@ void CQCGenerator::InitializeSMDPaths( const char *pszPath, const char *pszScene
 	}
 	if ( !bFoundReference || !bFoundCollision)
 	{
-		Q_strcpy( pszMessage, pszRefMessage );
-		Q_strcat( pszMessage, pszColMessage, 1024 );
+		V_strcpy_safe( pszMessage, pszRefMessage );
+		V_strcat_safe( pszMessage, pszColMessage );
 		VGUIMessageBox( this, "Error Initializing Paths", pszMessage );
 	}
 }

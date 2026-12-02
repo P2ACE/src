@@ -1039,7 +1039,7 @@ void GenericPanelList::SetScrollArrowsVisible( bool visible )
 //=============================================================================
 void GenericPanelList::SetSchemeBgColorName( const char* schemeBgColorName )
 {
-	Q_strcpy( m_SchemeBgColorName, schemeBgColorName );
+	V_strcpy_safe( m_SchemeBgColorName, schemeBgColorName );
 
 	InvalidateLayout( false, true );
 }

@@ -89,8 +89,8 @@ CLevelTheme::CLevelTheme(const char *szName, const char *szDescription, bool bRe
 	m_bRequiresVMFTweak = bRequiresVMFTweak;
 	m_vecAmbientLight = vec3_origin;
 
-	if (szName) Q_strcpy(m_szName, szName);
-	if (szDescription) Q_strcpy(m_szDescription, szDescription);
+	if (szName) V_strcpy_safe(m_szName, szName);
+	if (szDescription) V_strcpy_safe(m_szDescription, szDescription);
 }
 
 CLevelTheme::~CLevelTheme()

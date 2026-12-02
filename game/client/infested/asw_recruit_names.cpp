@@ -198,7 +198,7 @@ bool CASW_Recruit_Names::LoadBiosBlock( KeyValues *pKeys, CUtlVector<CASW_BioChu
 	while ( pBioChunkKey )
 	{
 		char szTextType[ 128 ];
-		Q_strcpy( szTextType, pBioChunkKey->GetName() );
+		V_strcpy_safe( szTextType, pBioChunkKey->GetName() );
 
 		ASW_Gender_t gender = ASW_GENDER_ANY;
 		ASW_Marine_Class marineClass = MARINE_CLASS_UNDEFINED;

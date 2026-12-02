@@ -761,8 +761,8 @@ bool C_ProjectedWallEntity::InitMaterials( void )
 
 		if( m_pPaintMaterialsMid[i] == NULL )
 		{
-			V_strcpy( materialName, "paint/bridge_paint_tile" );
-			V_strcat( materialName, paintMaterialNameStrings[i], 128 );
+			V_strcpy_safe( materialName, "paint/bridge_paint_tile" );
+			V_strcat_safe( materialName, paintMaterialNameStrings[i] );
 
 			m_pPaintMaterialsMid[i] = materials->FindMaterial( materialName, NULL, false );
 
@@ -775,8 +775,8 @@ bool C_ProjectedWallEntity::InitMaterials( void )
 		if( m_pPaintMaterialsEnd1[i] == NULL )
 		{
 			V_memset( materialName, 0, 128 );
-			V_strcpy( materialName, "paint/bridge_paint_end_right" );
-			V_strcat( materialName, paintMaterialNameStrings[i], 128 );
+			V_strcpy_safe( materialName, "paint/bridge_paint_end_right" );
+			V_strcat_safe( materialName, paintMaterialNameStrings[i] );
 
 			m_pPaintMaterialsEnd1[i] = materials->FindMaterial( materialName, NULL, false );
 
@@ -789,8 +789,8 @@ bool C_ProjectedWallEntity::InitMaterials( void )
 		if( m_pPaintMaterialsEnd2[i] == NULL )
 		{
 			V_memset( materialName, 0, 128 );
-			V_strcpy( materialName, "paint/bridge_paint_end_left" );
-			V_strcat( materialName, paintMaterialNameStrings[i], 128 );
+			V_strcpy_safe( materialName, "paint/bridge_paint_end_left" );
+			V_strcat_safe( materialName, paintMaterialNameStrings[i] );
 
 			m_pPaintMaterialsEnd2[i] = materials->FindMaterial( materialName, NULL, false );
 
@@ -803,8 +803,8 @@ bool C_ProjectedWallEntity::InitMaterials( void )
 		if( m_pPaintMaterialsSing[i] == NULL )
 		{
 			V_memset( materialName, 0, 128 );
-			V_strcpy( materialName, "paint/bridge_paint_single" );
-			V_strcat( materialName, paintMaterialNameStrings[i], 128 );
+			V_strcpy_safe( materialName, "paint/bridge_paint_single" );
+			V_strcat_safe( materialName, paintMaterialNameStrings[i] );
 
 			m_pPaintMaterialsSing[i] = materials->FindMaterial( materialName, NULL, false );
 

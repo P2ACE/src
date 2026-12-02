@@ -4560,9 +4560,9 @@ void ConvertPakFileContents( const char *pInFilename, char const *szPlatform )
 		{
 			// converted filename
 			V_StripExtension( relativeName, relativeName, sizeof( relativeName ) );
-			V_strcat( relativeName, ".", sizeof( relativeName ) );
-			V_strcat( relativeName, szPlatform, sizeof( relativeName ) );
-			V_strcat( relativeName, pExt, sizeof( relativeName ) );
+			V_strcat_safe( relativeName, "." );
+			V_strcat_safe( relativeName, szPlatform );
+			V_strcat_safe( relativeName, pExt );
 			AddBufferToPak( newPakFile, relativeName, targetBuf.Base(), targetBuf.TellMaxPut(), false );
 		}
 

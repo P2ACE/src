@@ -1206,7 +1206,7 @@ void D3DToGL::PrintParameterToString ( uint32 dwToken, uint32 dwSourceOrDest, ch
 					if( dwRegNum < DXABSTRACT_VS_LAST_BONE_SLOT )
 					{
 						dwRegNum -= DXABSTRACT_VS_FIRST_BONE_SLOT;
-						V_strcpy( szConstantRegName, "vcbones" );
+						V_strcpy_safe( szConstantRegName, "vcbones" );
 
 						m_nHighestBoneRegister = ( DXABSTRACT_VS_PARAM_SLOTS - 1 ) - DXABSTRACT_VS_FIRST_BONE_SLOT;
 					}
@@ -1252,7 +1252,7 @@ void D3DToGL::PrintParameterToString ( uint32 dwToken, uint32 dwSourceOrDest, ch
 					if( dwRegNum < DXABSTRACT_VS_LAST_BONE_SLOT )
 					{
 						dwRegNum -= DXABSTRACT_VS_FIRST_BONE_SLOT;
-						V_strcpy( szConstantRegName, "vcbones" );
+						V_strcpy_safe( szConstantRegName, "vcbones" );
 
 						m_nHighestBoneRegister = MAX( m_nHighestBoneRegister, (int)dwRegNum );
 					}

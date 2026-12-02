@@ -582,7 +582,7 @@ int CPhysicsSurfaceProps::ParseSurfaceData( const char *pFileName, const char *p
 				}
 				else if ( !strcmpi( key, "gamematerial" ) )
 				{
-					if ( strlen(value) == 1 && !isdigit( value[0] ) )
+					if ( strlen(value) == 1 && !V_isdigit( value[0] ) )
 					{
 						prop.data.game.material = toupper(value[0]);
 					}

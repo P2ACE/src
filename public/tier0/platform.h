@@ -940,6 +940,8 @@ typedef void * HINSTANCE;
 // Uncomment the following line if you want to investigate a specific compiler remark without all the noise:
 // #pragma diag_suppress=1700, 83, 162, 182, 192, 194, 229, 238, 262, 341, 382, 401, 402, 403, 481, 817, 828, 833, 1363, 1771, 1774, 1779, 1780, 1783, 1785, 1786, 1788
 #endif
+// Pull in the /analyze code annotations.
+#include "annotations.h"
 
 #ifdef _MSC_VER
 	// Use this to specify that a function is an override of a virtual function.

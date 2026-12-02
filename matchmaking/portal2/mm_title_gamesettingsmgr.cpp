@@ -363,7 +363,7 @@ void AppendToRollup( char const *sz, CRC32_t &u )
 	char const *p2 = p1;
 	while ( *p2 )
 	{
-		while ( *p2 && !isupper( *p2 ) )
+		while ( *p2 && !V_isupper( *p2 ) )
 		{
 			++ p2;
 		}

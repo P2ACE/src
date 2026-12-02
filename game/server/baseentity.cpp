@@ -4508,8 +4508,8 @@ bool CBaseEntity::AcceptInput( const char *szInputName, CBaseEntity *pActivator,
 						if ( m_ScriptScope.IsInitialized() )
 						{
 							char szScriptFunctionName[255];
-							Q_strcpy( szScriptFunctionName, "Input" );
-							Q_strcat( szScriptFunctionName, szInputName, 255 );
+							V_strcpy_safe( szScriptFunctionName, "Input" );
+							V_strcat_safe( szScriptFunctionName, szInputName );
 
 							g_pScriptVM->SetValue( "activator", ( pActivator ) ? ScriptVariant_t( pActivator->GetScriptInstance() ) : SCRIPT_VARIANT_NULL );
 							g_pScriptVM->SetValue( "caller", ( pCaller ) ? ScriptVariant_t( pCaller->GetScriptInstance() ) : SCRIPT_VARIANT_NULL );
@@ -8471,7 +8471,7 @@ void CBaseEntity::RunVScripts()
 	}
 
 	char szScriptsList[255];
-	Q_strcpy( szScriptsList, STRING(m_iszVScripts) );
+	V_strcpy_safe( szScriptsList, STRING(m_iszVScripts) );
 	CUtlStringList szScripts;
 
 	V_SplitString( szScriptsList, " ", szScripts);

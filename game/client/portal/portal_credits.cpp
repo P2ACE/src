@@ -220,8 +220,8 @@ void CHudPortalCredits::ReadNames( KeyValues *pKeyValue )
 	while ( pKVNames )
 	{
 		portalcreditname_t Credits;
-		Q_strcpy( Credits.szCreditName, pKVNames->GetName());
-		Q_strcpy( Credits.szFontName, pKeyValue->GetString( Credits.szCreditName, "Default" ) );
+		V_strcpy_safe( Credits.szCreditName, pKVNames->GetName());
+		V_strcpy_safe( Credits.szFontName, pKeyValue->GetString( Credits.szCreditName, "Default" ) );
 		Credits.hCachedFont = vgui::scheme()->GetIScheme(scheme)->GetFont( Credits.szFontName, true );
 
 		Credits.flTimeInit = 0.00;
@@ -233,7 +233,7 @@ void CHudPortalCredits::ReadNames( KeyValues *pKeyValue )
 
 		cTmp=Q_strstr(Credits.szCreditName,"]");
 		if (!(cTmp == NULL)) {
-			Q_strcpy(Credits.szCreditName,cTmp+1);
+			V_strcpy_safe(Credits.szCreditName,cTmp+1);
 		}
 
 		m_CreditsList.AddToTail( Credits );
@@ -272,8 +272,8 @@ void CHudPortalCredits::ReadLyrics( KeyValues *pKeyValue )
 		bNoY = false;
 		portalcreditname_t Credits;
 		
-		Q_strcpy( Credits.szCreditName, pKVNames->GetName());
-		Q_strcpy( Credits.szFontName, pKeyValue->GetString( Credits.szCreditName, "Default" ) );
+		V_strcpy_safe( Credits.szCreditName, pKVNames->GetName());
+		V_strcpy_safe( Credits.szFontName, pKeyValue->GetString( Credits.szCreditName, "Default" ) );
 		Credits.hCachedFont = vgui::scheme()->GetIScheme(scheme)->GetFont( Credits.szFontName, true );
 
 		Credits.flTimeInit = 0.00;
@@ -285,19 +285,19 @@ void CHudPortalCredits::ReadLyrics( KeyValues *pKeyValue )
 
 		cTmp=Q_strstr(Credits.szCreditName,"]");
 		if (!(cTmp == NULL)) {
-			Q_strcpy(Credits.szCreditName,cTmp+1);
+			V_strcpy_safe(Credits.szCreditName,cTmp+1);
 		}
 
 		cTmp=Q_strstr(Credits.szCreditName,">>>");
 		if (!(cTmp == NULL)) {
-			Q_strcpy(Credits.szCreditName,cTmp+3);
+			V_strcpy_safe(Credits.szCreditName,cTmp+3);
 		}
 
 		if (Q_strcmp("&",Credits.szCreditName)==0) //clear screen code
 		{
 			iHeight = 0;
 			Credits.bReset = true;
-			Q_strcpy(Credits.szCreditName," ");
+			V_strcpy_safe(Credits.szCreditName," ");
 		}
 		else Credits.bReset = false;
 
@@ -314,13 +314,13 @@ void CHudPortalCredits::ReadLyrics( KeyValues *pKeyValue )
 		{
 			iXOffsetTemp=0;
 			Credits.iXOffset = 0;
-			Q_strcpy(tmpstr,"");
+			V_strcpy_safe(tmpstr,"");
 		}
 
 		if (Credits.szCreditName[0] == '*')
 		{
 			bNextOnSameLine = true;
-			Q_strcpy(Credits.szCreditName,&Credits.szCreditName[1]);
+			V_strcpy_safe(Credits.szCreditName,&Credits.szCreditName[1]);
 			//Q_snprintf(tmpstr, MAX_LINE, "%s%s",tmpstr,Credits.szCreditName);
 			bNoY = true;
 		}
@@ -330,7 +330,7 @@ void CHudPortalCredits::ReadLyrics( KeyValues *pKeyValue )
 			iHeight += surface()->GetFontTall ( hCreditsOutroText ) + m_flSeparation;
 			if (Q_strcmp("^",Credits.szCreditName)==0) 
 			{
-				Q_strcpy(Credits.szCreditName," ");
+				V_strcpy_safe(Credits.szCreditName," ");
 			}
 		}
 		

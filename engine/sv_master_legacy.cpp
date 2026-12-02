@@ -493,9 +493,9 @@ void CMaster::SendHeartbeat( netadr_t &adr, int challangenr, CBaseServer *pServe
 	bool bHasPW = pServer->GetPassword() != NULL;
 		
 #ifdef _WIN32
-	Q_strcpy( szOS, "w" );
+	V_strcpy_safe( szOS, "w" );
 #else
-	Q_strcpy( szOS, "l" );
+	V_strcpy_safe( szOS, "l" );
 #endif
 
 	info[0] = '\0';
@@ -969,7 +969,7 @@ void CMaster::SetMaster_Legacy_f( const CCommand &args )
 
 	for ( int i= 2; i<count; i++ )
 	{
-		Q_strcat( szMasterAddress, args[i], sizeof( szMasterAddress ) );
+		V_strcat_safe( szMasterAddress, args[i] );
 	}
 
 	if ( Q_strlen( szMasterAddress ) > 0 )

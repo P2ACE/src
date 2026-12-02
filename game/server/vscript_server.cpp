@@ -778,7 +778,7 @@ CON_COMMAND( script_reload_entity_code, "Execute all of this entity's VScripts, 
 		if ( pEntity->m_ScriptScope.IsInitialized() && pEntity->m_iszVScripts != NULL_STRING )
 		{
 			char szScriptsList[255];
-			Q_strcpy( szScriptsList, STRING(pEntity->m_iszVScripts) );
+			V_strcpy_safe( szScriptsList, STRING(pEntity->m_iszVScripts) );
 			CUtlStringList szScripts;
 			V_SplitString( szScriptsList, " ", szScripts);
 

@@ -610,7 +610,7 @@ const char *CGameConfig::GetMod()
 	Q_StripTrailingSlash( szModPath );
 	if ( !szModPath[0] )
 	{
-		Q_strcpy( szModPath, "hl2" );
+		V_strcpy_safe( szModPath, "hl2" );
 	}
 
 	Q_FileBase( szModPath, szMod, MAX_PATH );

@@ -1892,7 +1892,7 @@ void CPortalMPGameRules::AddBranchLevel( int nBranch, const char *pchName )
 	if ( m_nLevelCount[ nBranch ] >= MAX_PORTAL2_COOP_LEVELS_PER_BRANCH )
 		return;
 
-	V_strcpy( m_szLevelNames[ nBranch ][ m_nLevelCount[ nBranch ] ], pchName );
+	V_strcpy_safe( m_szLevelNames[ nBranch ][ m_nLevelCount[ nBranch ] ], pchName );
 	m_nLevelCount.Set( nBranch, m_nLevelCount[ nBranch ] + 1 );
 	NetworkStateChanged();
 

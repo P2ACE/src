@@ -223,7 +223,7 @@ vgui::IBorder *CExButton::GetBorder(bool depressed, bool armed, bool selected, b
 //-----------------------------------------------------------------------------
 void CExButton::SetFontStr( const char *pFont )
 {
-	V_strcpy( m_szFont, pFont );
+	V_strcpy_safe( m_szFont, pFont );
 
 	IScheme *pScheme = scheme()->GetIScheme( GetScheme() );
 	SetFont( pScheme->GetFont( m_szFont, true ) );
@@ -234,7 +234,7 @@ void CExButton::SetFontStr( const char *pFont )
 //-----------------------------------------------------------------------------
 void CExButton::SetColorStr( const char *pColor )
 {
-	V_strcpy( m_szColor, pColor );
+	V_strcpy_safe( m_szColor, pColor );
 
 	IScheme *pScheme = scheme()->GetIScheme( GetScheme() );
 	SetFgColor( pScheme->GetColor( m_szColor, Color( 255, 255, 255, 255 ) ) );
@@ -465,7 +465,7 @@ void CExImageButton::SetSubImage( const char *pszImage )
 //-----------------------------------------------------------------------------
 void CExImageButton::SetImageDefault( const char *pszImageDefault )
 {
-	V_strcpy( m_szImageDefault, pszImageDefault );	
+	V_strcpy_safe( m_szImageDefault, pszImageDefault );	
 	if ( !IsArmed() )
 	{
 		SetSubImage( pszImageDefault );
@@ -477,7 +477,7 @@ void CExImageButton::SetImageDefault( const char *pszImageDefault )
 //-----------------------------------------------------------------------------
 void CExImageButton::SetImageArmed( const char *pszImageArmed )
 {
-	V_strcpy( m_szImageArmed, pszImageArmed );
+	V_strcpy_safe( m_szImageArmed, pszImageArmed );
 	if ( IsArmed() )
 	{
 		SetSubImage( m_szImageArmed );
@@ -489,7 +489,7 @@ void CExImageButton::SetImageArmed( const char *pszImageArmed )
 //-----------------------------------------------------------------------------
 void CExImageButton::SetImageSelected( const char *pszImageSelected )
 {
-	V_strcpy( m_szImageSelected, pszImageSelected );
+	V_strcpy_safe( m_szImageSelected, pszImageSelected );
 	if ( IsSelected() )
 	{
 		SetSubImage( m_szImageSelected );
@@ -658,7 +658,7 @@ void CExRichText::ApplySettings( KeyValues *inResourceData )
 //-----------------------------------------------------------------------------
 void CExRichText::SetFontStr( const char *pFont )
 {
-	V_strcpy( m_szFont, pFont );
+	V_strcpy_safe( m_szFont, pFont );
 
 	IScheme *pScheme = scheme()->GetIScheme( GetScheme() );
 	SetFont( pScheme->GetFont( m_szFont, true ) );
@@ -669,7 +669,7 @@ void CExRichText::SetFontStr( const char *pFont )
 //-----------------------------------------------------------------------------
 void CExRichText::SetColorStr( const char *pColor )
 {
-	V_strcpy( m_szColor, pColor );
+	V_strcpy_safe( m_szColor, pColor );
 
 	IScheme *pScheme = scheme()->GetIScheme( GetScheme() );
 	SetFgColor( pScheme->GetColor( m_szColor, Color( 255, 255, 255, 255 ) ) );

@@ -341,7 +341,7 @@ void CASW_VGUI_Info_Message::UpdateMessage()
 			if (Q_strcmp(pNewImage, m_szImageName))
 			{
 				m_pMessageImage->SetImage(pNewImage);
-				Q_strcpy(m_szImageName, pNewImage);
+				V_strcpy_safe(m_szImageName, pNewImage);
 			}
 			m_pMessageImage->SetVisible(true);
 		}

@@ -4776,18 +4776,18 @@ CON_COMMAND_F( mat_texture_list_exclude, "'load' - loads the exclude list file, 
 		{
 			// Skip empty lines
 			if ( !*pszLine || V_isspace( *pszLine ) ||
-				!isalnum( *pszLine ) )
+				!V_isalnum( *pszLine ) )
 				continue;
 
 			// If the line starts with a digit, then it's LOD override
 			int nLodOverride = atoi( pszLine );
-			while ( isdigit( *pszLine ) )
+			while ( V_isdigit( *pszLine ) )
 				++ pszLine;
 			while ( V_isspace( *pszLine ) )
 				++ pszLine;
 			
 			// Skip malformed lines
-			if ( !isalpha( *pszLine ) )
+			if ( !V_isalpha( *pszLine ) )
 				continue;
 
 			// Record the exclude element

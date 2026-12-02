@@ -1762,10 +1762,10 @@ ConversionErrorType	ImgUtl_ConvertToVTFAndDumpVMT( const char *pInPath, const ch
 
 		// Create a safe version of pOutDir with corrected slashes
 		char szOutDir[MAX_PATH*2];
-		Q_strcpy( szOutDir, IsPosix() ? "/materials/" : "\\materials\\" );
+		V_strcpy_safe( szOutDir, IsPosix() ? "/materials/" : "\\materials\\" );
 		if ( pMaterialsSubDir[0] == '\\' || pMaterialsSubDir[0] == '/' )
 			pMaterialsSubDir = pMaterialsSubDir + 1;
-		Q_strcat(szOutDir, pMaterialsSubDir, sizeof(szOutDir) );
+		V_strcat_safe(szOutDir, pMaterialsSubDir);
 		Q_StripTrailingSlash( szOutDir );
 		Q_AppendSlash( szOutDir, sizeof(szOutDir) );
 		Q_FixSlashes( szOutDir, CORRECT_PATH_SEPARATOR );
@@ -1890,7 +1890,7 @@ ConversionErrorType ImgUtl_WriteGenericVMT( const char *vtfPath, const char *pMa
 
 	// make a copy of the subdir and remove any trailing slash
 	char szMaterialsSubDir[ MAX_PATH*2 ];
-	V_strcpy( szMaterialsSubDir, pMaterialsSubDir );
+	V_strcpy_safe( szMaterialsSubDir, pMaterialsSubDir );
 	V_StripTrailingSlash( szMaterialsSubDir );
 
 	// fix slashes

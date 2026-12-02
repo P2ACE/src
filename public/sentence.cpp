@@ -1747,7 +1747,7 @@ bool CSentence::ShouldSplitWord( char in )
 	if ( in <= 32 )
 		return true;
 
-	if ( ispunct( in ) )
+	if ( V_ispunct( in ) )
 	{
 		// don't split on apostrophe
 		if ( in == '\'' )

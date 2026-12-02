@@ -583,7 +583,7 @@ Activity CNPC_CompositeCompanion::NPC_TranslateActivity( Activity eNewActivity )
 	}
 
 	char szAttachmentName[ 256 ];
-	Q_strcpy( szAttachmentName, "addon_bottom" );
+	V_strcpy_safe( szAttachmentName, "addon_bottom" );
 
 
 	if( IsAddOnAttachmentAvailable( this, szAttachmentName ) )
@@ -1492,7 +1492,7 @@ bool CNPC_CompositeCompanion::AddOn_Equip( CBaseEntity *pOther )
 	if ( !pAddOn )
 	{
 		char szAIAddOnName[ 256 ];
-		Q_strcpy( szAIAddOnName, pOther->GetAIAddOn().ToCStr() );
+		V_strcpy_safe( szAIAddOnName, pOther->GetAIAddOn().ToCStr() );
 
 		if ( szAIAddOnName[ 0 ] == '\0' )
 			return false;

@@ -562,7 +562,7 @@ void CScriptCreatedItem::SetItemName( const wchar_t *wszItemName )
 
 void CScriptCreatedItem::SetItemName( const char *szItemName )
 {
-	Q_strcpy( m_szItemName, szItemName );
+	V_strcpy_safe( m_szItemName, szItemName );
 
 	wchar_t *pLocalizedText = g_pVGuiLocalize->Find( m_szItemName );
 

@@ -187,7 +187,7 @@ bool CExpressionEvaluator::IsIdentifierOrConstant( const char token )
 		// store the entire identifier
 		int i = 0;
 		m_Identifier[i++] = token;
-		while( (isalnum( m_pExpression[m_CurPosition] ) || m_pExpression[m_CurPosition] == '_') && i < MAX_IDENTIFIER_LEN )
+		while( (V_isalnum( m_pExpression[m_CurPosition] ) || m_pExpression[m_CurPosition] == '_') && i < MAX_IDENTIFIER_LEN )
 		{
 			m_Identifier[i] = m_pExpression[m_CurPosition];
 			++m_CurPosition;
@@ -202,11 +202,11 @@ bool CExpressionEvaluator::IsIdentifierOrConstant( const char token )
 	}
 	else
 	{
-		if ( isdigit( token ) )
+		if ( V_isdigit( token ) )
 		{
 			int i = 0;
 			m_Identifier[i++] = token;
-			while( isdigit( m_pExpression[m_CurPosition] ) && ( i < MAX_IDENTIFIER_LEN ) )
+			while( V_isdigit( m_pExpression[m_CurPosition] ) && ( i < MAX_IDENTIFIER_LEN ) )
 			{
 				m_Identifier[i] = m_pExpression[m_CurPosition];
 				++m_CurPosition;
@@ -237,7 +237,7 @@ bool CExpressionEvaluator::MakeExprNode( ExprTree &tree, char token, Kind kind, 
 		break;
 
 	case LITERAL:
-		if ( isdigit( m_Identifier[0] ) )
+		if ( V_isdigit( m_Identifier[0] ) )
 		{
 			tree->data.value = ( atoi( m_Identifier ) != 0 );
 		}

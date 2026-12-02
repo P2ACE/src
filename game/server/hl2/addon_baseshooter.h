@@ -42,7 +42,7 @@ public:
 	{
 		char szAttachment[ 256 ];
 
-		Q_strcpy( szAttachment, "addon_baseshooter" );
+		V_strcpy_safe( szAttachment, "addon_baseshooter" );
 		if( IsAddOnAttachmentAvailable(pHost, szAttachment) )
 		{
 			Q_strcpy( pchAttachment, szAttachment );

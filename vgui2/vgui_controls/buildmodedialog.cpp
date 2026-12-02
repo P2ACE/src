@@ -594,14 +594,14 @@ const char *ParseTokenFromString( const char **string )
 
 	// find the first alnum character
 	const char *tok = *string;
-	while ( !isalnum(*tok) && *tok != 0 )
+	while ( !V_isalnum(*tok) && *tok != 0 )
 	{
 		tok++;
 	}
 
 	// read in all the alnum characters
 	int pos = 0;
-	while ( isalnum(tok[pos]) )
+	while ( V_isalnum(tok[pos]) )
 	{
 		buf[pos] = tok[pos];
 		pos++;

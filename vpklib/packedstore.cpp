@@ -254,7 +254,7 @@ CPackedStore::CPackedStore( char const *pFileBasename, IBaseFileSystem *pFS, boo
 	if ( pFileBasename )
 	{
 		char pszFName[MAX_PATH];
-		V_strcpy( m_pszFileBaseName, pFileBasename );
+		V_strcpy_safe( m_pszFileBaseName, pFileBasename );
 		sprintf( pszFName, "%s_dir.vpk", pFileBasename );
 		CInputFile dirFile( pszFName );
 

@@ -473,11 +473,11 @@ bool CExpressionCalculator::ParsePrimary( const char *&expr )
 		return false;
 
 	// Variables can't start with a number
-	if ( isdigit( *expr ) )
+	if ( V_isdigit( *expr ) )
 		return false;
 
 	const char *pStart = expr;
-	while ( isalnum( *expr ) || *expr == '_' )
+	while ( V_isalnum( *expr ) || *expr == '_' )
 	{
 		++expr;
 	}

@@ -568,6 +568,9 @@ void DownloadManager::MarkMapAsDownloadedFromServer( const char *serverMapName )
 //--------------------------------------------------------------------------------------------------------------
 void DownloadManager::Queue( const char *baseURL, const char *gamePath )
 {
+	if ( !CNetChan::IsValidFileForTransfer( gamePath ) )
+		return;
+
 	bool bAsHTTP = false;
 	if ( !gamePath )
 	{
@@ -622,7 +625,7 @@ void DownloadManager::Queue( const char *baseURL, const char *gamePath )
 	if ( backup )
 		return;
 
-	if ( !CNetChan::IsValidFileTransferExtension( gamePath ) )
+	if ( !CNetChan::IsValidFileForTransfer( gamePath ) )
 		return;
 
 	if ( bAsHTTP && !g_pFileSystem->FileExists( va( "%s.bz2", gamePath ) ) )

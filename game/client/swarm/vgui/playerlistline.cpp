@@ -117,7 +117,7 @@ void PlayerListLine::OnThink()
 		}
 		if (Q_strcmp(buffer, m_szPlayerName))
 		{
-			Q_strcpy(m_szPlayerName, buffer);
+			V_strcpy_safe(m_szPlayerName, buffer);
 			//Msg("Setting player label to %s\n", buffer);
 			m_pPlayerLabel->SetText(buffer);
 		}
@@ -125,7 +125,7 @@ void PlayerListLine::OnThink()
 		const char *ping = GetPingString();
 		if (Q_strcmp(ping, m_szPingString))
 		{
-			Q_strcpy(m_szPingString, ping);
+			V_strcpy_safe(m_szPingString, ping);
 			m_pPingLabel->SetText(ping);
 		}
 		

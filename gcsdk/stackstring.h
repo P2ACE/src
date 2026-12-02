@@ -52,7 +52,7 @@ typedef CStackString<8192> CStackStringMax;
 template< size_t cubSize >
 void CStackString<cubSize>::Set( const char *pchValue ) 
 { 
-	Q_strcpy( m_rchBuffer, pchValue ); 
+	V_strcpy_safe( m_rchBuffer, pchValue ); 
 	m_pchEnd = &m_rchBuffer[Q_strlen(m_rchBuffer)]; 
 }
 
@@ -87,7 +87,7 @@ void CStackString<cubSize>::AppendFormat( PRINTF_FORMAT_STRING const char *pchFo
 template< size_t cubSize >
 void CStackString<cubSize>::Append( const char *pchValue )
 {
-	Q_strcat( m_rchBuffer, pchValue, GetCubSize() );
+	V_strcat_safe( m_rchBuffer, pchValue );
 	m_pchEnd = m_rchBuffer + Q_strlen(m_rchBuffer);
 }
 

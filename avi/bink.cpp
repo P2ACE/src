@@ -1326,7 +1326,7 @@ void CBIKMaterial::DestroyProceduralTextures()
 void CBIKMaterial::CreateProceduralMaterial( const char *pMaterialName )
 {
 	char vmtfilename[ 512 ];
-	Q_strcpy( vmtfilename, pMaterialName );
+	V_strcpy_safe( vmtfilename, pMaterialName );
 	Q_SetExtension( vmtfilename, ".vmt", sizeof( vmtfilename ) );
 
 	KeyValues *pVMTKeyValues = new KeyValues( "Bik" );

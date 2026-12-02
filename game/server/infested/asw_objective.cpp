@@ -161,7 +161,7 @@ void CASW_Objective::LevelInitPostEntity( void )
 	// get the index of the current mission based on the map name
 	char mapName[255];
 	//Q_FileBase( engine->GetLevelName(), mapName, sizeof(mapName) );	
-	Q_strcpy( mapName, STRING(gpGlobals->mapname) );
+	V_strcpy_safe( mapName, STRING(gpGlobals->mapname) );
 	if ( Q_strnicmp( mapName, "gridrandom", 10 ) )
 		return;
 

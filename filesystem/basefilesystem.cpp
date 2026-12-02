@@ -3676,7 +3676,7 @@ void CBaseFileSystem::LogFileAccess( const char *pFullFileName )
 #else
 	char cwd[MAX_FILEPATH];
 	getcwd( cwd, MAX_FILEPATH-1 );
-	Q_strcat( cwd, "\\", sizeof( cwd ) );
+	V_strcat_safe( cwd, "\\" );
 	if( Q_strnicmp( cwd, pFullFileName, strlen( cwd ) ) == 0 )
 	{
 		const char *pFileNameWithoutExeDir = pFullFileName + strlen( cwd );
@@ -7547,7 +7547,7 @@ bool CBaseFileSystem::DiscoverDLC( int iController )
 
 		// should be part of test image
 		// the real DLC encodes descriptive data we can only spoof
-		V_strcpy( dlcContent.m_szVolume, "D" );
+		V_strcpy_safe( dlcContent.m_szVolume, "D" );
 		V_strtowcs( CFmtStr( "DLC%d Dev Name (0x%8.8x)", nDLC, nLicenseMask ), -1, dlcContent.m_ContentData.szDisplayName, sizeof( dlcContent.m_ContentData.szDisplayName ) );
 
 		dlcContent.m_nController = 0;
@@ -7697,7 +7697,7 @@ bool CBaseFileSystem::DiscoverDLC( int iController )
 			{
 				// mount the highest version of each type only
 				DLCContent_t dlcContent = dlcResults[nBest];
-				V_strcpy( dlcContent.m_szVolume, CFmtStr( "DLC%d", DLC_LICENSE_ID( dlcContent.m_LicenseMask ) ) );
+				V_strcpy_safe( dlcContent.m_szVolume, CFmtStr( "DLC%d", DLC_LICENSE_ID( dlcContent.m_LicenseMask ) ) );
 
 				DWORD dwResults;
 				if ( dlcContent.m_LicenseMask & DLCFLAGS_PRESENCE_ONLY )

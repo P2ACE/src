@@ -1953,7 +1953,7 @@ void S_GetActiveSaveRestoreChannels( ChannelSaveVector& channelSaves )
 		{
 			channelsave channelSave;
 			if( channel.m_nSoundScriptHash != SOUNDEMITTER_INVALID_HASH )
-				V_strcpy( channelSave.soundName, g_pSoundEmitterSystem->GetSoundNameForHash( channel.m_nSoundScriptHash ) );
+				V_strcpy_safe( channelSave.soundName, g_pSoundEmitterSystem->GetSoundNameForHash( channel.m_nSoundScriptHash ) );
 			else
 				channel.sfx->getname( channelSave.soundName, sizeof( channelSave.soundName ) );
 
