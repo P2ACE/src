@@ -2566,6 +2566,14 @@ bool C_BaseEntity::SetupBones( matrix3x4a_t *pBoneToWorldOut, int nMaxBones, int
 //-----------------------------------------------------------------------------
 void C_BaseEntity::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights )
 {
+	if ( pFlexWeights && nFlexWeightCount > 0 )
+	{
+		memset( pFlexWeights, 0, nFlexWeightCount * sizeof( float ) );
+	}
+	if ( pFlexDelayedWeights && nFlexWeightCount > 0 )
+	{
+		memset( pFlexDelayedWeights, 0, nFlexWeightCount * sizeof( float ) );
+	}
 }
 
 

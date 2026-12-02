@@ -1455,9 +1455,11 @@ void CommunityMapDialog::ScreenshotLoaded( CUtlBuffer& srcBuf, FSAsyncStatus_t e
 	m_nThumbnailImageId = nSaveGameImageId;
 }
 
-struct SScreenshotLoadedInfo
+namespace
 {
-	explicit SScreenshotLoadedInfo( FSAsyncStatus_t error=FSASYNC_OK )
+struct SCMScreenshotLoadedInfo
+{
+	explicit SCMScreenshotLoadedInfo( FSAsyncStatus_t error=FSASYNC_OK )
 	  : pszData(NULL), nDataLen(0), err(error)
 	{
 	}
@@ -1465,8 +1467,9 @@ struct SScreenshotLoadedInfo
 	int nDataLen;
 	FSAsyncStatus_t err;
 };
+}
 
-static CUtlQueue<SScreenshotLoadedInfo> g_screenshotLoadedInfoQueue;
+static CUtlQueue<SCMScreenshotLoadedInfo> g_screenshotLoadedInfoQueue;
 static CThreadMutex g_screenshotLoadedInfoQueueMutex;
 
 //-----------------------------------------------------------------------------
@@ -1475,7 +1478,7 @@ static CThreadMutex g_screenshotLoadedInfoQueueMutex;
 void CMScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
 {
 	// We got the screenshot data back. Load it into a buffer for consumption by the main thread.
-	SScreenshotLoadedInfo info( err );
+	SCMScreenshotLoadedInfo info( err );
 	if ( err == FSASYNC_OK )
 	{
 		info.pszData = reinterpret_cast< char* >( malloc( numReadBytes ) );
@@ -1950,7 +1953,7 @@ void CommunityMapDialog::RunFrame()
 	g_screenshotLoadedInfoQueueMutex.Lock();
 	while ( g_screenshotLoadedInfoQueue.Count() )
 	{
-		SScreenshotLoadedInfo info = g_screenshotLoadedInfoQueue.RemoveAtHead();
+		SCMScreenshotLoadedInfo info = g_screenshotLoadedInfoQueue.RemoveAtHead();
 
 		g_screenshotLoadedInfoQueueMutex.Unlock();
 

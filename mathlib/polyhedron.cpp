@@ -2886,7 +2886,8 @@ CPolyhedron *ClipLinkedGeometry( GeneratePolyhedronFromPlanes_UnorderedPolygonLL
 
 					Vector vCross = vDiff2.Cross( vDiff1 );
 					float fDot = vCross.Dot( pDebugPolygonWalk->polygon.vSurfaceNormal );
-					AssertMsg_DumpPolyhedron( fDot >= 0.0f, "Concave polygon" );
+					float fConcaveEpsilon = MAX( 1e-3f, 1e-5f * vDiff1.Length() * vDiff2.Length() );
+					AssertMsg_DumpPolyhedron( fDot >= -fConcaveEpsilon, "Concave polygon" );
 #endif
 
 

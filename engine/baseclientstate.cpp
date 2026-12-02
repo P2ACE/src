@@ -208,6 +208,12 @@ CBaseClientState::CBaseClientState()
 
 CBaseClientState::~CBaseClientState()
 {
+	if ( m_NetChannel )
+	{
+		m_NetChannel->Shutdown( "Disconnect by user." );
+		m_NetChannel = NULL;
+	}
+
 	if ( m_pKVGameSettings )
 	{
 		m_pKVGameSettings->deleteThis();
@@ -692,7 +698,12 @@ void CBaseClientState::FullConnect( netadr_t &adr )
 	
 	COM_TimestampedLog( "CBaseClientState::FullConnect" );
 
+	INetChannel *pOldChannel = m_NetChannel;
 	m_NetChannel = NET_CreateNetChannel( m_Socket, &adr, "CLIENT", this );
+	if ( pOldChannel && pOldChannel != m_NetChannel )
+	{
+		pOldChannel->Shutdown( "Reconnect." );
+	}
 
 	Assert( m_NetChannel );
 	
@@ -734,7 +745,14 @@ void CBaseClientState::Disconnect( bool bShowMainMenu )
 	m_nRetryNumber = 0;
 
 	if ( m_nSignonState == SIGNONSTATE_NONE )
+	{
+		if ( m_NetChannel )
+		{
+			m_NetChannel->Shutdown( "Disconnect by user." );
+			m_NetChannel = NULL;
+		}
 		return;
+	}
 
 #ifndef DEDICATED
 	CL_NotifyRPTOfDisconnect( );

@@ -2121,6 +2121,7 @@ bool CVertexBufferDx8::Lock( int nMaxVertexCount, bool bAppend, VertexDesc_t &de
 	return true;
 
 vertexBufferLockFailed:
+	g_ShaderMutex.Unlock();
 	ComputeVertexDescription( 0, 0, desc );
 	desc.m_nFirstVertex = 0;
 	desc.m_nOffset = 0; 

@@ -2717,7 +2717,7 @@ void CBaseServer::Shutdown( void )
 {
 	g_pCVar->RemoveGlobalChangeCallback( ServerNotifyVarChangeCallback );
 
-	if ( !IsActive() )
+	if ( !IsActive() && m_Clients.Count() == 0 )
 		return;
 
 	m_State = ss_dead;

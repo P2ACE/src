@@ -4856,7 +4856,6 @@ MaterialLock_t CMaterialSystem::Lock()
 	}
 
 	g_MatSysMutex.Lock();
-	g_pShaderAPI->ShaderLock();
 
 	MaterialLock_t hMaterialLock = (MaterialLock_t)pCurContext;
 	m_pRenderContext = &m_HardwareRenderContext;

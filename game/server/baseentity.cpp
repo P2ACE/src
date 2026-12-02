@@ -6505,6 +6505,13 @@ void CBaseEntity::CalcAbsolutePosition( void )
 	{
 		ReportPositionChanged( this );
 	}
+
+	// If our move parent is currently inside SetupBones() (e.g. CalculateIKLocks tracing into move children),
+	// keep our abs transform dirty so it gets recomputed once the parent finishes setting up bones.
+	if ( m_iParentAttachment != 0 && pMoveParent->IsEFlagSet( EFL_SETTING_UP_BONES ) )
+	{
+		AddEFlags( EFL_DIRTY_ABSTRANSFORM );
+	}
 }
 
 void CBaseEntity::CalcAbsoluteVelocity()
@@ -6602,7 +6609,7 @@ matrix3x4_t& CBaseEntity::GetParentToWorldTransform( matrix3x4_t &tempMatrix )
 		MDLCACHE_CRITICAL_SECTION();
 
 		CBaseAnimating *pAnimating = pMoveParent->GetBaseAnimating();
-		if ( pAnimating && pAnimating->GetAttachment( m_iParentAttachment, tempMatrix ) )
+		if ( pAnimating && !pAnimating->IsEFlagSet( EFL_SETTING_UP_BONES ) && pAnimating->GetAttachment( m_iParentAttachment, tempMatrix ) )
 		{
 			return tempMatrix;
 		}

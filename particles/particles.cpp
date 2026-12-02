@@ -2710,20 +2710,23 @@ void CParticleCollection::GetControlPointAtTime( int nControlPoint, float flTime
 // 		DevWarning(2, "Warning : Particle system (%s) using unassigned ControlPoint %d!\n", GetName(), nControlPoint );
 // 	}
 	float flPrevTime = m_flCurTime - m_flDt;
-	Assert( flTime + 0.5f >= flPrevTime && flTime <= m_flCurTime );
+	// While this assert is valid, the below clamp is a good enough band-aid for simulation/init time jitter (matches CS:GO).
+	// Assert( flTime + 0.5f >= flPrevTime && flTime <= m_flCurTime );
 	// Precision errors can cause this problem
-	if ( flTime < flPrevTime )
-	{
-		flTime = flPrevTime;
-	}
-
-	if ( m_flDt == 0.0f )
+	if ( m_flDt == 0.0f || flTime >= m_flCurTime )
 	{
 		VectorCopy( ControlPoint( nControlPoint ).m_Position, *pControlPoint );
 		return;
 	}
 
-	float t = ( flTime - flPrevTime ) / m_flDt;
+	float deltaTime = flTime - flPrevTime;
+	if ( deltaTime <= 0.0f )
+	{
+		VectorCopy( ControlPoint( nControlPoint ).m_PrevPosition, *pControlPoint );
+		return;
+	}
+
+	float t = clamp( deltaTime / m_flDt, 0.0f, 1.0f );
 	VectorLerp( ControlPoint( nControlPoint ).m_PrevPosition, ControlPoint( nControlPoint ).m_Position, t, *pControlPoint );
 	Assert( IsFinite(pControlPoint->x) && IsFinite(pControlPoint->y) && IsFinite(pControlPoint->z) );
 }

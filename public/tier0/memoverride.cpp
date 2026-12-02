@@ -1107,7 +1107,7 @@ int __cdecl _CrtDbgReport( int nRptType, const char * szFile,
 
 #if _MSC_VER >= 1400
 
-#if defined( _DEBUG )
+#if defined( _DEBUG ) && _MSC_VER < 1900
  
 // wrapper which passes no debug info; not available in debug
 void __cdecl _invalid_parameter_noinfo(void)
@@ -1140,12 +1140,21 @@ int __cdecl _CrtDbgReportW( int nRptType, const wchar_t *szFile, int nLine,
 	return 0;
 }
 
+#if defined( _MSC_VER ) && _MSC_VER >= 1900
+int __cdecl _VCrtDbgReportA( int nRptType, void *pReturnAddr, const char * szFile, int nLine,
+							 const char * szModule, const char * szFormat, va_list arglist )
+{
+	Assert(0);
+	return 0;
+}
+#else
 int __cdecl _VCrtDbgReportA( int nRptType, const wchar_t * szFile, int nLine, 
 							 const wchar_t * szModule, const wchar_t * szFormat, va_list arglist )
 {
 	Assert(0);
 	return 0;
 }
+#endif
 
 int __cdecl _CrtSetReportHook2( int mode, _CRT_REPORT_HOOK pfnNewHook )
 {
@@ -1317,15 +1326,18 @@ void __cdecl _aligned_free_dbg( void * memblock)
     _aligned_free(memblock);
 }
 
+#if _MSC_VER < 1900
 size_t __cdecl _CrtSetDebugFillThreshold( size_t _NewDebugFillThreshold)
 {
 	Assert(0);
     return 0;
 }
+#endif
 
 //===========================================
 // NEW!!! 64-bit
 
+#if (_MSC_VER < 1900) || !defined( _DEBUG )
 char * __cdecl _strdup ( const char * string )
 {
 	int nSize = strlen(string) + 1;
@@ -1334,6 +1346,7 @@ char * __cdecl _strdup ( const char * string )
 		memcpy( pCopy, string, nSize );
 	return pCopy;
 }
+#endif
 
 #if 0
 _TSCHAR * __cdecl _tfullpath_dbg ( _TSCHAR *UserBuf, const _TSCHAR *path, size_t maxlen, int nBlockUse, const char * szFileName, int nLine )

@@ -243,11 +243,19 @@ char * StackDescribe( void * const *ppAddresses, int nMaxAddresses )
 // eventually when we write our own allocator, we can kill this
 struct CrtDbgMemHeader_t
 {
+#ifdef PLATFORM_64BITS
+	unsigned char m_Reserved[16];
+	const char *m_pFileName;
+	int			m_nLineNumber;
+	unsigned char m_Reserved2[20];
+#else
 	unsigned char m_Reserved[8];
 	const char *m_pFileName;
 	int			m_nLineNumber;
 	unsigned char m_Reserved2[16];
+#endif
 };
+COMPILE_TIME_ASSERT( ( sizeof( CrtDbgMemHeader_t ) % 16 ) == 0 );
 
 struct Sentinal_t
 {
@@ -294,12 +302,13 @@ struct DbgMemHeader_t
 	size_t nLogicalSize;
 #if defined( USE_STACK_TRACES )
 	unsigned int nStatIndex;
-	byte reserved[16 - (sizeof(unsigned int) * 2)];	// MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
+	byte reserved[16 - sizeof(size_t) - sizeof(unsigned int)];	// MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
 #else
-	byte reserved[16 - sizeof(unsigned int)]; // MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
+	byte reserved[16 - sizeof(size_t)]; // MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
 #endif
 	Sentinal_t sentinal;
 };
+COMPILE_TIME_ASSERT( ( sizeof( DbgMemHeader_t ) % 16 ) == 0 );
 
 const int g_nRecentFrees = ( IsPC() ) ? 8192 : 512;
 DbgMemHeader_t ** GetRecentFrees() { static DbgMemHeader_t **g_pRecentFrees = (DbgMemHeader_t**)

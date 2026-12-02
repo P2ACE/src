@@ -240,12 +240,14 @@ private:
 
 #ifdef COMPILER_MSVC64
 		int data[4];
-		tchar * s1;
-		
-		s1 = (tchar *) &data[1];
-		s1[12] = '\0';
+		tchar s1[13];
+
 		__cpuid(data, 0);
 		m = data[0];
+		((int *)s1)[0] = data[1];
+		((int *)s1)[1] = data[3];
+		((int *)s1)[2] = data[2];
+		s1[12] = '\0';
 		vendor_name = s1;
 #else
 		tchar s1[13];
@@ -315,11 +317,11 @@ private:
 
 		int m = 0;
 
-		for (int ci2 = 0; ci2 < 256; ci2++)
+		for (int ci2 = 1; ci2 < 256; ci2++)
 			if (c[ci2])
 				m++;
 
-		cache = new byte[m];
+		cache = new byte[m + 1];
 
 		m = 0;
 
@@ -347,7 +349,7 @@ private:
 		}
 #endif
 
-		if ((m & 0x80000000) != 0)
+		if ((m & 0x80000000) != 0 && m > 0x80000000)
 		{
 			uint32 *d = new uint32[(m - 0x80000000) * 4];
 
@@ -371,8 +373,13 @@ private:
 #endif
 			}
 
-			if (m >= 0x80000002)
-				brand = (tchar *)(d + 4);
+			if (m >= 0x80000004)
+			{
+				tchar szBrand[49];
+				memcpy(szBrand, d + 4, 48);
+				szBrand[48] = '\0';
+				brand = szBrand;
+			}
 
 			// note the assignment to brand above does a copy, we need to delete
 			delete[] d;

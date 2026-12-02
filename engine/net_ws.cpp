@@ -3710,6 +3710,17 @@ void NET_Shutdown (void)
 	#endif
 #endif	// _WIN32
 
+	if ( s_NetChannels.Count() > 0 )
+	{
+		AUTO_LOCK_FM( s_NetChannels );
+		for ( int i = 0; i < s_NetChannels.Count(); ++i )
+		{
+			CNetChan *chan = s_NetChannels[i];
+			Warning( "NET_Shutdown: Leaked NetChannel[%d]: name='%s' addr='%s' sock=%d\n",
+				i, chan ? chan->GetName() : "<null>", chan ? chan->GetAddress() : "<null>", chan ? chan->GetSocket() : -1 );
+		}
+	}
+
 	Assert( s_NetChannels.Count() == 0 );
 	Assert( s_PendingSockets.Count() == 0);
 }

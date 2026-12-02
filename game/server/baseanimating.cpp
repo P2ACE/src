@@ -1869,13 +1869,15 @@ void CBaseAnimating::SetupBones( matrix3x4a_t *pBoneToWorld, int boneMask )
 
 	Assert( !IsEFlagSet( EFL_SETTING_UP_BONES ) );
 
+	// Compute abs origin/angles before marking EFL_SETTING_UP_BONES (matching client C_BaseAnimating::SetupBones)
+	// so parent attachment lookups happen before we mark ourselves in-progress.
+	Vector adjOrigin = GetAbsOrigin() + Vector( 0, 0, m_flEstIkOffset );
+	QAngle absAngles = GetAbsAngles();
+
 	AddEFlags( EFL_SETTING_UP_BONES );
 
 	Vector pos[MAXSTUDIOBONES];
 	QuaternionAligned q[MAXSTUDIOBONES];
-
-	// adjust hit boxes based on IK driven offset
-	Vector adjOrigin = GetAbsOrigin() + Vector( 0, 0, m_flEstIkOffset );
 
 	if ( CanSkipAnimation() )
 	{
@@ -1890,7 +1892,7 @@ void CBaseAnimating::SetupBones( matrix3x4a_t *pBoneToWorld, int boneMask )
 			// FIXME: pass this into Studio_BuildMatrices to skip transforms
 			CBoneBitList boneComputed;
 			m_iIKCounter++;
-			m_pIk->Init( pStudioHdr, GetAbsAngles(), adjOrigin, gpGlobals->curtime, m_iIKCounter, boneMask );
+			m_pIk->Init( pStudioHdr, absAngles, adjOrigin, gpGlobals->curtime, m_iIKCounter, boneMask );
 			GetSkeleton( pStudioHdr, pos, q, boneMask );
 
 			m_pIk->UpdateTargets( pos, q, pBoneToWorld, boneComputed );
@@ -2878,6 +2880,11 @@ CBoneCache *CBaseAnimating::GetBoneCache( void )
 #endif
 	if ( pcache )
 	{
+		if ( IsEFlagSet( EFL_SETTING_UP_BONES ) )
+		{
+			// Avoid re-entering SetupBones (e.g. from CalculateIKLocks traces hitting move children)
+			return pcache;
+		}
 		if ( pcache->IsValid( gpGlobals->curtime ) && (pcache->m_boneMask & boneMask) == boneMask && pcache->m_timeValid <= gpGlobals->curtime)
 		{
 			// Msg("%s:%s:%s (%x:%x:%8.4f) cache\n", GetClassname(), GetDebugName(), STRING(GetModelName()), boneMask, pcache->m_boneMask, pcache->m_timeValid );

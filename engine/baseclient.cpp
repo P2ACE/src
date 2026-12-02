@@ -73,6 +73,12 @@ CBaseClient::CBaseClient()
 
 CBaseClient::~CBaseClient()
 {
+	if ( m_NetChannel )
+	{
+		m_NetChannel->Shutdown( "Disconnect by server.\n" );
+		m_NetChannel = NULL;
+	}
+
 	// first remove the client as listener
 	g_GameEventManager.RemoveListener( this );
 

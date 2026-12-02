@@ -594,6 +594,18 @@ void C_PortalGhostRenderable::GetColorModulation( float* color )
 	return m_hGhostedRenderable->GetColorModulation( color );
 }
 
+void C_PortalGhostRenderable::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights )
+{
+	C_BaseEntity *pGhostedRenderable = m_hGhostedRenderable;
+	if ( pGhostedRenderable && pGhostedRenderable->GetModel() == GetModel() )
+	{
+		pGhostedRenderable->SetupWeights( pBoneToWorld, nFlexWeightCount, pFlexWeights, pFlexDelayedWeights );
+		return;
+	}
+
+	BaseClass::SetupWeights( pBoneToWorld, nFlexWeightCount, pFlexWeights, pFlexDelayedWeights );
+}
+
 /*ShadowType_t C_PortalGhostRenderable::ShadowCastType()
 {
 	if( m_hGhostedRenderable == NULL )

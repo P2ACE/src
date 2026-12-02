@@ -5662,7 +5662,7 @@ void Host_Shutdown(void)
 #ifndef DEDICATED
 	TRACESHUTDOWN( Key_Shutdown() );
 #if !defined( _X360 )
-	TRACESHUTDOWN( ShutdownMixerControls() );
+	ShutdownMixerControls();
 #endif
 #endif
 

@@ -1203,9 +1203,15 @@ bool CThreadPool::Stop( int timeout )
 			// (because in Win32, it's valid to wait for thread handle twice, but it's not valid in pthreads to join the same thread twice).
 			// So for now, I'm just fixing it with local fix here.
 			// 
-			HANDLE hDup;
-			DuplicateHandle( GetCurrentProcess(), arrHandles[i], GetCurrentProcess(), &hDup, DUPLICATE_SAME_ACCESS, FALSE, 0 );
-			arrHandles[i] = (ThreadHandle_t)hDup;
+			HANDLE hDup = NULL;
+			if ( DuplicateHandle( GetCurrentProcess(), arrHandles[i], GetCurrentProcess(), &hDup, 0, FALSE, DUPLICATE_SAME_ACCESS ) )
+			{
+				arrHandles[i] = (ThreadHandle_t)hDup;
+			}
+			else
+			{
+				arrHandles[i] = NULL;
+			}
 		}
 		#endif
 		

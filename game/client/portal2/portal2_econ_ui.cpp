@@ -313,6 +313,15 @@ void CPortal2EconUI::ShowPanel(bool bShow)
 	}
 	else
 	{
+		// Release bot MDL references while the econ UI is hidden so map transitions can unload them.
+		for ( int i = 1; i < P2BOT_NUMBOTS; i++ )
+		{
+			if ( m_pPlayerModelPanels[i] )
+			{
+				m_pPlayerModelPanels[i]->SetToBot( P2BOT_INVALID );
+			}
+		}
+
 		// reset for next hide/show cycle
 		m_flFadeInStartTime = 0;
 		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );

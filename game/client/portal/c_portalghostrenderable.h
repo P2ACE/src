@@ -122,7 +122,7 @@ public:
 	//virtual int						GetFxBlend( void ) { return m_pGhostedRenderable->GetFxBlend(); };
 	virtual void					GetColorModulation( float* color );
 	//virtual bool					LODTest() { return true; };
-	//virtual void					SetupWeights( void ) { NULL; };
+	virtual void					SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights );
 	//virtual void					DoAnimationEvents( void ) { NULL; }; //TODO: find out if there's something we should be doing with this
 	//virtual IPVSNotify*				GetPVSNotifyInterface() { return NULL; };
 	virtual bool					ShouldReceiveProjectedTextures( int flags );// { return false; };//{ return m_pGhostedRenderable->ShouldReceiveProjectedTextures( flags ); };

@@ -53,7 +53,8 @@ $Configuration
 		$AdditionalIncludeDirectories	".\;$BASE;$SRCDIR\game\shared;.\game_controls;$(IntDir)"
 		$PreprocessorDefinitions		"$BASE;NO_STRING_T;CLIENT_DLL;VECTOR;VERSION_SAFE_STEAM_API_INTERFACES;PROTECTED_THINGS_ENABLE" 
 		$PreprocessorDefinitions		"$BASE;sprintf=use_Q_snprintf_instead_of_sprintf;strncpy=use_Q_strncpy_instead;_snprintf=use_Q_snprintf_instead" [!$POSIX && !$PS3]
-		$PreprocessorDefinitions		"$BASE;ENABLE_HTMLWINDOW;fopen=dont_use_fopen" [$WINDOWS]
+		$PreprocessorDefinitions		"$BASE;fopen=dont_use_fopen" [$WINDOWS]
+		$PreprocessorDefinitions		"$BASE;ENABLE_HTMLWINDOW" [$WIN32 && !$VS2010_OR_NEWER]
 		$Create/UsePrecompiledHeader	"Use Precompiled Header (/Yu)"		[!$PS3]
 		$Create/UsePCHThroughFile		"cbase.h"						 	[!$PS3]
 		$PrecompiledHeaderFile			"$(IntDir)/client.pch"				[!$PS3]

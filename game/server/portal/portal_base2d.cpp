@@ -724,6 +724,11 @@ void CPortal_Base2D::Touch( CBaseEntity *pOther )
 		return;
 	}
 
+	// During savegame restore (OnRestore / ServerActivate), another entity (e.g. CBaseProjector) may
+	// touch this portal before CPortal_Base2D::Activate() has linked m_PortalSimulator.
+	if ( !IsMobile() && !m_hLinkedPortal->IsMobile() && ( m_PortalSimulator.GetLinkedPortalSimulator() == NULL ) )
+		return;
+
 	Assert( IsMobile() || ((m_PortalSimulator.GetLinkedPortalSimulator() == NULL) && (m_hLinkedPortal.Get() == NULL)) || (m_hLinkedPortal->IsMobile()) ||
 		(m_PortalSimulator.GetLinkedPortalSimulator() == &m_hLinkedPortal->m_PortalSimulator) ); //make sure this entity is linked to the same portal as our simulator
 
@@ -902,7 +907,7 @@ void CPortal_Base2D::StartTouch( CBaseEntity *pOther )
 	}
 #endif
 
-	if( (m_hLinkedPortal == NULL) || (IsActive() == false) || IsMobile() || m_hLinkedPortal->IsMobile() )
+	if( (m_hLinkedPortal == NULL) || (IsActive() == false) || IsMobile() || m_hLinkedPortal->IsMobile() || (m_PortalSimulator.GetLinkedPortalSimulator() == NULL) )
 		return;
 
 	bool bTeleportable = CPortal_Base2D_Shared::IsEntityTeleportable( pOther );
@@ -950,7 +955,7 @@ void CPortal_Base2D::EndTouch( CBaseEntity *pOther )
 	pOther->EndTouch( this );
 
 	// Don't do anything on end touch if it's not active
-	if ( !IsActive() || IsMobile() || ((m_hLinkedPortal.Get() != NULL) && m_hLinkedPortal->IsMobile())  )
+	if ( !IsActive() || IsMobile() || ((m_hLinkedPortal.Get() != NULL) && (m_hLinkedPortal->IsMobile() || (m_PortalSimulator.GetLinkedPortalSimulator() == NULL))) )
 	{
 		return;
 	}

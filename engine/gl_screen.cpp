@@ -130,6 +130,8 @@ void SCR_BeginLoadingPlaque( const char *levelName /*= NULL*/ )
 		host_framecount++;
 		g_ClientGlobalVariables.framecount = host_framecount;
 		SCR_UpdateScreen();
+		host_framecount++;
+		g_ClientGlobalVariables.framecount = host_framecount;
 
 		g_ClientGlobalVariables.frametime = GetBaseLocalClient().GetFrameTime();
 
@@ -266,16 +268,24 @@ void SCR_UpdateScreen( void )
 		pRenderContext->AntiAliasingHint( AA_HINT_MENU );
 	}
 
-	if ( pRenderContext->GetCallQueue() )
-	{
-		pRenderContext->GetCallQueue()->QueueCall( g_pMDLCache, &IMDLCache::BeginCoarseLock );
-	}
 	pRenderContext.SafeRelease();
 
 	EngineVGui()->Simulate();
 
+	// EngineVGui()->Simulate() may have triggered SCR_BeginLoadingPlaque() (e.g. loading a savegame),
+	// which recursively runs SCR_UpdateScreen() and disables screen updates for loading.
+	if ( scr_disabled_for_loading )
+	{
+		materials->EndFrame();
+		return;
+	}
+
 	{
 		CMatRenderContextPtr pRenderContext( materials );
+		if ( pRenderContext->GetCallQueue() )
+		{
+			pRenderContext->GetCallQueue()->QueueCall( g_pMDLCache, &IMDLCache::BeginCoarseLock );
+		}
 		PIXEVENT( pRenderContext, "framestagenotify" );
 		ClientDLL_FrameStageNotify( FRAME_RENDER_START );
 	}

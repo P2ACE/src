@@ -127,13 +127,18 @@ void CMDLPanel::SetMDL( MDLHandle_t handle, void *pProxyData )
 //-----------------------------------------------------------------------------
 void CMDLPanel::SetMDL( const char *pMDLName, void *pProxyData )
 {
-	MDLHandle_t hMDL = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
+	MDLHandle_t hFound = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
+	MDLHandle_t hMDL = hFound;
 	if ( vgui::MDLCache()->IsErrorModel( hMDL ) )
 	{
 		hMDL = MDLHANDLE_INVALID;
 	}
 
 	SetMDL( hMDL, pProxyData );
+	if ( hFound != MDLHANDLE_INVALID )
+	{
+		vgui::MDLCache()->Release( hFound );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -571,13 +576,18 @@ void CMDLPanel::SetMergeMDL( MDLHandle_t handle, void *pProxyData )
 //-----------------------------------------------------------------------------
 MDLHandle_t CMDLPanel::SetMergeMDL( const char *pMDLName, void *pProxyData )
 {
-	MDLHandle_t hMDL = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
+	MDLHandle_t hFound = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
+	MDLHandle_t hMDL = hFound;
 	if ( vgui::MDLCache()->IsErrorModel( hMDL ) )
 	{
 		hMDL = MDLHANDLE_INVALID;
 	}
 
 	SetMergeMDL( hMDL, pProxyData );
+	if ( hFound != MDLHANDLE_INVALID )
+	{
+		vgui::MDLCache()->Release( hFound );
+	}
 	return hMDL;
 }
 

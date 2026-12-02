@@ -433,6 +433,35 @@ void CShaderDeviceMgrDx8::CheckVendorDependentShadowMappingSupport( HardwareCaps
 		}
 		else if ( ( pCaps->m_VendorID == VENDORID_ATI ) && pCaps->m_SupportsPixelShaders_2_b )		// ps_2_b parts from ATI
 		{
+			// ATI prefers the NVIDIA PCF path on their DX10 parts:
+			// http://developer.amd.com/gpu_assets/Advanced%20DX9%20Capabilities%20for%20ATI%20Radeon%20Cards_v2.pdf
+#if !FORCE_ATI_FETCH4
+			if ( pCaps->m_bDX10Card )
+			{
+				pCaps->m_bSupportsFetch4 = false;
+
+				if ( m_pD3D->CheckDeviceFormat( nAdapter, DX8_DEVTYPE, D3DFMT_X8R8G8B8, D3DUSAGE_DEPTHSTENCIL, D3DRTYPE_TEXTURE, D3DFMT_D16 ) == S_OK )
+				{
+					pCaps->m_ShadowDepthTextureFormat = IMAGE_FORMAT_D16_SHADOW;
+					pCaps->m_bSupportsShadowDepthTextures = true;
+					bFound16Bit = true;
+
+					if ( !bToolsMode )	// Tools will continue on and try for 24 bit...
+						return;
+				}
+
+				if ( m_pD3D->CheckDeviceFormat( nAdapter, DX8_DEVTYPE, D3DFMT_X8R8G8B8, D3DUSAGE_DEPTHSTENCIL, D3DRTYPE_TEXTURE, D3DFMT_D24S8 ) == S_OK )
+				{
+					pCaps->m_ShadowDepthTextureFormat = IMAGE_FORMAT_D24X8_SHADOW;
+					pCaps->m_bSupportsShadowDepthTextures = true;
+					return;
+				}
+
+				if ( bFound16Bit )		// Found 16 bit but not 24
+					return;
+			}
+#endif
+
 			// Initially, check for Fetch4 (tied to ATIFMT_D24S8 support)
 			pCaps->m_bSupportsFetch4 = false;
 			if ( m_pD3D->CheckDeviceFormat( nAdapter, DX8_DEVTYPE, D3DFMT_X8R8G8B8, D3DUSAGE_DEPTHSTENCIL, D3DRTYPE_TEXTURE, ATIFMT_D24S8 ) == S_OK )
@@ -440,15 +469,6 @@ void CShaderDeviceMgrDx8::CheckVendorDependentShadowMappingSupport( HardwareCaps
 				pCaps->m_bSupportsFetch4 = true;
 			}
 
-			// ATI prefers the NVIDIA PCF path on their DX10 parts:
-			// http://developer.amd.com/gpu_assets/Advanced%20DX9%20Capabilities%20for%20ATI%20Radeon%20Cards_v2.pdf
-#if !FORCE_ATI_FETCH4
-			if ( pCaps->m_bDX10Card )
-			{
-				pCaps->m_bSupportsFetch4 = false;
-			}
-#endif
-			
 			if ( m_pD3D->CheckDeviceFormat( nAdapter, DX8_DEVTYPE, D3DFMT_X8R8G8B8, D3DUSAGE_DEPTHSTENCIL, D3DRTYPE_TEXTURE, ATIFMT_D16 ) == S_OK )	// Prefer 16-bit
 			{
 				pCaps->m_ShadowDepthTextureFormat = IMAGE_FORMAT_D16_SHADOW;

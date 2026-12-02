@@ -3729,7 +3729,8 @@ int CMDLCache::ProcessPendingAsync( int iAsync )
 	case MDLCACHE_VCOLLIDE:
 		{
 			// NOTE: 'cacheData' deals with decompression/freeing of the incoming data
-			CUtlBuffer buf( pData, nBytesRead, CUtlBuffer::READ_ONLY );
+			CUtlBuffer buf;
+			buf.SetExternalBuffer( pData, nBytesRead, nBytesRead, CUtlBuffer::READ_ONLY );
 			CMDLCacheData cacheData( pInfo->type, CMDLCacheData::ALLOC_OPTIMALREADBUFFER, &buf );
 			if ( status != FSASYNC_OK )
 				cacheData.Purge();
@@ -3742,7 +3743,8 @@ int CMDLCache::ProcessPendingAsync( int iAsync )
 			// NOTES: - 'cacheData' deals with decompression/freeing of the incoming data
 			//        - the cache assumes ownership of valid async'd data (invalid data gets freed)
 			//        - see CMDLCache::UnserializeAnimBlock for how the incoming data was allocated (FreeAnimBlock will work in either case)
-			CUtlBuffer buf( pData, nBytesRead, CUtlBuffer::READ_ONLY );
+			CUtlBuffer buf;
+			buf.SetExternalBuffer( pData, nBytesRead, nBytesRead, CUtlBuffer::READ_ONLY );
 			CMDLCacheData cacheData( pInfo->type, CMDLCacheData::ALLOC_ANIMBLOCK, &buf );
 			if ( status != FSASYNC_OK )
 				cacheData.Purge();

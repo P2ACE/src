@@ -2004,8 +2004,13 @@ void Mod_LoadFaces( void )
 	// align these allocations
 	// If you trip one of these, you need to rethink the alignment of the struct
 	Assert( sizeof(msurface1_t) == 16 );
+#if defined( PLATFORM_64BITS )
+	Assert( sizeof(msurface2_t) == 48 );
+	Assert( sizeof(msurfacelighting_t) == 40 );
+#else
 	Assert( sizeof(msurface2_t) == 32 );
 	Assert( sizeof(msurfacelighting_t) == 32 );
+#endif
 
 	msurface1_t *out1 = Hunk_AllocNameAlignedClear< msurface1_t >( count, 16, va( "%s [%s]", lh.GetLoadName(), "surface1" ) );
 	msurface2_t *out2 = Hunk_AllocNameAlignedClear< msurface2_t >( count, 32, va( "%s [%s]", lh.GetLoadName(), "surface2" ) );
@@ -4001,6 +4006,9 @@ void CModelLoader::UnloadAllModels( bool bCheckReference )
 	int				i;
 	model_t			*model;
 
+	CUtlVector< model_t* > firstList;
+	CUtlVector< model_t* > otherList;
+
 	int c = m_Models.Count();
 	for ( i=0 ; i < c ; i++ )
 	{
@@ -4032,9 +4040,27 @@ void CModelLoader::UnloadAllModels( bool bCheckReference )
 		}
 
 		if ( model->nLoadFlags & ( FMODELLOADER_LOADED | FMODELLOADER_LOADED_BY_PRELOAD ) )
-		{		
-			UnloadModel( model );
+		{
+			// Models that have virtual models have to unload first to
+			// ensure they properly unreference their virtual models.
+			if ( model->type == mod_studio && g_pMDLCache->IsDataLoaded( model->studio, MDLCACHE_VIRTUALMODEL ) )
+			{
+				firstList.AddToTail( model );
+			}
+			else
+			{
+				otherList.AddToTail( model );
+			}
 		}
+	}
+
+	for ( i = 0; i < firstList.Count(); i++ )
+	{
+		UnloadModel( firstList[i] );
+	}
+	for ( i = 0; i < otherList.Count(); i++ )
+	{
+		UnloadModel( otherList[i] );
 	}
 }
 

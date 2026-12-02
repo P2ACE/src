@@ -417,7 +417,7 @@ ShadowFilterMode_t CHardwareConfig::GetShadowFilterMode( bool bForceLowQualitySh
 				{
 					// Either PS30, or high quality shadows.
 #if !FORCE_ATI_FETCH4
-					if ( m_Caps.m_bDX10Card )
+					if ( m_Caps.m_bDX10Card && !m_Caps.m_bSupportsFetch4 )
 						return ( bUseLowQualityShadows ) ? NVIDIA_PCF_CHEAP : NVIDIA_PCF;					// ATI wants us to run NVIDIA PCF on DX10 parts (this is the common case)
 					else 
 #endif

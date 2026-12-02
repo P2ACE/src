@@ -336,20 +336,26 @@ D3DFORMAT GetNearestD3DColorFormat( ImageFormat fmt,
 			return D3DFMT_D16;
 		}
 		
-		// Only try ATIFMT_D16 on non-DX10 capable ATI cards (where we use fetch4). On DX10 capable ATI cards we use hardware PCF.
+		// Only try ATIFMT_D16 on non-DX10 capable ATI cards (where we use fetch4) or if the driver fell back to Fetch4/DF16.
+		// On DX10 capable ATI cards we prefer hardware PCF (D3DFMT_D16).
+		{
+			const HardwareCaps_t &caps = g_pShaderDeviceMgrDx8->GetHardwareCaps( g_DisplayAdapter );
 #if FORCE_ATI_FETCH4
-		if ( g_pHardwareConfig->Caps().m_VendorID == VENDORID_ATI )
+			if ( caps.m_VendorID == VENDORID_ATI )
 #else
-		if ( g_pHardwareConfig->Caps().m_VendorID == VENDORID_ATI && !g_pHardwareConfig->Caps().m_bDX10Card )
+			if ( caps.m_VendorID == VENDORID_ATI && ( !caps.m_bDX10Card || caps.m_bSupportsFetch4 ) )
 #endif
-		{
-			if ( TestTextureFormat( ATIFMT_D16, isRenderTarget, bIsVertexTexture, false ) )
-				return ATIFMT_D16;
-		}
-		else
-		{
-			if ( TestTextureFormat( D3DFMT_D16, isRenderTarget, bIsVertexTexture, bIsFilterableRequired ) )
-				return D3DFMT_D16;
+			{
+				if ( TestTextureFormat( ATIFMT_D16, isRenderTarget, bIsVertexTexture, false ) )
+					return ATIFMT_D16;
+			}
+			else
+			{
+				if ( TestTextureFormat( D3DFMT_D16, isRenderTarget, bIsVertexTexture, bIsFilterableRequired ) )
+					return D3DFMT_D16;
+				if ( caps.m_VendorID == VENDORID_ATI && TestTextureFormat( ATIFMT_D16, isRenderTarget, bIsVertexTexture, false ) )
+					return ATIFMT_D16;
+			}
 		}
 		break;
 
@@ -360,20 +366,26 @@ D3DFORMAT GetNearestD3DColorFormat( ImageFormat fmt,
 			return D3DFMT_D24X8;
 		}
 		
-		// Only try ATIFMT_D24S8 on non-DX10 capable ATI cards (where we use fetch4). On DX10 capable ATI cards we use hardware PCF.
+		// Only try ATIFMT_D24S8 on non-DX10 capable ATI cards (where we use fetch4) or if the driver fell back to Fetch4/DF24.
+		// On DX10 capable ATI cards we prefer hardware PCF (D3DFMT_D24S8).
+		{
+			const HardwareCaps_t &caps = g_pShaderDeviceMgrDx8->GetHardwareCaps( g_DisplayAdapter );
 #if FORCE_ATI_FETCH4
-		if ( g_pHardwareConfig->Caps().m_VendorID == VENDORID_ATI )
+			if ( caps.m_VendorID == VENDORID_ATI )
 #else
-		if ( g_pHardwareConfig->Caps().m_VendorID == VENDORID_ATI && !g_pHardwareConfig->Caps().m_bDX10Card )
+			if ( caps.m_VendorID == VENDORID_ATI && ( !caps.m_bDX10Card || caps.m_bSupportsFetch4 ) )
 #endif
-		{
-			if ( TestTextureFormat( ATIFMT_D24S8, isRenderTarget, bIsVertexTexture, false ) )
-				return ATIFMT_D24S8;
-		}
-		else
-		{
-			if ( TestTextureFormat( D3DFMT_D24S8, isRenderTarget, bIsVertexTexture, bIsFilterableRequired ) )
-				return D3DFMT_D24S8;
+			{
+				if ( TestTextureFormat( ATIFMT_D24S8, isRenderTarget, bIsVertexTexture, false ) )
+					return ATIFMT_D24S8;
+			}
+			else
+			{
+				if ( TestTextureFormat( D3DFMT_D24S8, isRenderTarget, bIsVertexTexture, bIsFilterableRequired ) )
+					return D3DFMT_D24S8;
+				if ( caps.m_VendorID == VENDORID_ATI && TestTextureFormat( ATIFMT_D24S8, isRenderTarget, bIsVertexTexture, false ) )
+					return ATIFMT_D24S8;
+			}
 		}
 		break;
 

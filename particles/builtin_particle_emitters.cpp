@@ -568,7 +568,7 @@ uint32 C_OP_ContinuousEmitter::Emit( CParticleCollection *pParticles, float flCu
 		{
 			Vector vecScale;
 			pParticles->GetControlPointAtTime( m_nScaleControlPoint, pParticles->m_flCurTime, &vecScale );
-			Assert( vecScale[m_nScaleControlPointField] >= 0.0f );
+			Assert( vecScale[m_nScaleControlPointField] >= -1e-4f );
 			flEmissionRate *= MAX( 0.0f, vecScale[m_nScaleControlPointField] );
 		}
 

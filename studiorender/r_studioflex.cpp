@@ -102,7 +102,7 @@ void CStudioRender::R_StudioEyeballPosition( const mstudioeyeball_t *peyeball, e
 //-----------------------------------------------------------------------------
 void CStudioRender::R_StudioEyelidFACS( const mstudioeyeball_t *peyeball, const eyeballstate_t *pstate )
 {
-	if ( peyeball->m_bNonFACS )
+	if ( peyeball->m_bNonFACS || peyeball->radius <= 0.0f )
 		return;
 
 	Vector pos, headup, headforward;

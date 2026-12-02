@@ -55,7 +55,7 @@ void CPortalPlayerModelPanel::SetToBot( int iBot )
 
 	m_iBot = iBot;
 
-	if ( m_iBot >= 0 && m_iBot < P2BOT_NUMBOTS )
+	if ( m_iBot > P2BOT_INVALID && m_iBot < P2BOT_NUMBOTS )
 	{
 		SetMDL( m_iBot == P2BOT_PBODY ? GetEggBotModel() : GetBallBotModel() ); //"models/props/toilet_body_reference.mdl" );
 		HoldFirstValidItem();
@@ -80,7 +80,7 @@ void CPortalPlayerModelPanel::HoldFirstValidItem( void )
 	RemoveAdditionalModels();
 	EquipAllWearables();
 
-	if ( m_iBot == -1 )
+	if ( m_iBot == P2BOT_INVALID )
 		return;
 
 	int iDesiredSlot = -1;

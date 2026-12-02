@@ -20,7 +20,7 @@
 //////////////////////////////////////////////////////////////////////////
 // Define commonly used channels here
 //////////////////////////////////////////////////////////////////////////
-DEFINE_LOGGING_CHANNEL_NO_TAGS( LOG_GENERAL, "General" );
+PLATFORM_INTERFACE DEFINE_LOGGING_CHANNEL_NO_TAGS( LOG_GENERAL, "General" );
 
 DEFINE_LOGGING_CHANNEL_NO_TAGS( LOG_ASSERT, "Assert" );
 
