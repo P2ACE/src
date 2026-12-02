@@ -722,16 +722,18 @@ Vector C_BaseFlex::SetViewTarget( CStudioHdr *pStudioHdr )
 		// calculate animated eye deflection
 		Vector eyeDeflect;
 		QAngle eyeAng( 0, 0, 0 );
-		if ( m_iEyeUpdown != -1 )
+		if ( m_iEyeUpdown != -1 && m_iEyeUpdown < pStudioHdr->numflexcontrollers() )
 		{
 			mstudioflexcontroller_t *pflex = pStudioHdr->pFlexcontroller( m_iEyeUpdown );
-			eyeAng.x = g_flexweight[ pflex->localToGlobal ];
+			if ( pflex->localToGlobal >= 0 && pflex->localToGlobal < g_numflexcontrollers )
+				eyeAng.x = g_flexweight[ pflex->localToGlobal ];
 		}
 		
-		if ( m_iEyeRightleft != -1 )
+		if ( m_iEyeRightleft != -1 && m_iEyeRightleft < pStudioHdr->numflexcontrollers() )
 		{
 			mstudioflexcontroller_t *pflex = pStudioHdr->pFlexcontroller( m_iEyeRightleft );
-			eyeAng.y = g_flexweight[ pflex->localToGlobal ];
+			if ( pflex->localToGlobal >= 0 && pflex->localToGlobal < g_numflexcontrollers )
+				eyeAng.y = g_flexweight[ pflex->localToGlobal ];
 		}
 
 		// debugoverlay->AddTextOverlay( GetAbsOrigin() + Vector( 0, 0, 64 ), 0, 0, "%5.3f %5.3f", eyeAng.x, eyeAng.y );
@@ -1127,24 +1129,21 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 
 	// FIXME: shouldn't this happen at runtime?
 	// initialize the models local to global flex controller mappings
-	if (hdr->pFlexcontroller( LocalFlexController_t(0) )->localToGlobal == -1)
-	{
-		for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
-		{
-			int j = AddGlobalFlexController( hdr->pFlexcontroller( i )->pszName() );
-			hdr->pFlexcontroller( i )->localToGlobal = j;
-		}
-	}
+	LinkToGlobalFlexControllers( hdr );
 
 	memset( g_flexweight, 0, g_numflexcontrollers * sizeof( float ) );
 
 	// blend weights from server
-	for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
+	int nMaxFlex = MIN( (int)hdr->numflexcontrollers(), MAXSTUDIOFLEXCTRL );
+	for (i = LocalFlexController_t(0); i < nMaxFlex; i++)
 	{
 		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
 
 		// rescale
-		g_flexweight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
+		if ( pflex->localToGlobal >= 0 && pflex->localToGlobal < g_numflexcontrollers )
+		{
+			g_flexweight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
+		}
 	}
 
 	ProcessSceneEvents( false, g_flexweight );
@@ -1193,7 +1192,8 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 		mstudioflexcontroller_t *flexupdown = hdr->pFlexcontroller( m_iEyeUpdown );
 		mstudioflexcontroller_t *flexrightleft = hdr->pFlexcontroller( m_iEyeRightleft );
 
-		if ( flexupdown->localToGlobal != -1 && flexrightleft->localToGlobal != -1 )
+		if ( flexupdown->localToGlobal >= 0 && flexupdown->localToGlobal < g_numflexcontrollers &&
+			 flexrightleft->localToGlobal >= 0 && flexrightleft->localToGlobal < g_numflexcontrollers )
 		{
 			float updown = g_flexweight[ flexupdown->localToGlobal ];
 			float rightleft = g_flexweight[ flexrightleft->localToGlobal ];
@@ -1218,7 +1218,7 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
 
 		// rescale
-		if ( pflex->max != pflex->min )
+		if ( pflex->max != pflex->min && pflex->localToGlobal >= 0 && pflex->localToGlobal < g_numflexcontrollers )
 		{
 			g_flexweight[pflex->localToGlobal] = ( g_flexweight[pflex->localToGlobal] - pflex->min ) / ( pflex->max - pflex->min );
 		}
@@ -1302,12 +1302,16 @@ void C_BaseFlex::BuildTransformations( CStudioHdr *pStudioHdr, Vector *pos, Quat
 //-----------------------------------------------------------------------------
 void C_BaseFlex::LinkToGlobalFlexControllers( CStudioHdr *hdr )
 {
-	if ( hdr && hdr->pFlexcontroller( LocalFlexController_t(0) )->localToGlobal == -1 )
+	if ( !hdr || hdr->numflexcontrollers() <= 0 )
+		return;
+
+	for ( LocalFlexController_t i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++ )
 	{
-		for (LocalFlexController_t i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
+		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
+		if ( pflex->localToGlobal < 0 || pflex->localToGlobal >= g_numflexcontrollers )
 		{
-			int j = AddGlobalFlexController( hdr->pFlexcontroller( i )->pszName() );
-			hdr->pFlexcontroller( i )->localToGlobal = j;
+			int j = AddGlobalFlexController( pflex->pszName() );
+			pflex->localToGlobal = j;
 		}
 	}
 }
@@ -1375,12 +1379,16 @@ bool C_BaseFlex::SetupGlobalWeights( const matrix3x4_t *pBoneToWorld, int nFlexW
 	memset( g_flexweight, 0, g_numflexcontrollers * sizeof(float) );
 
 	// get the networked flexweights and convert them from 0..1 to real dynamic range
-	for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
+	int nMaxFlex = MIN( (int)hdr->numflexcontrollers(), MAXSTUDIOFLEXCTRL );
+	for (i = LocalFlexController_t(0); i < nMaxFlex; i++)
 	{
 		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
 
 		// rescale
-		g_flexweight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
+		if ( pflex->localToGlobal >= 0 && pflex->localToGlobal < g_numflexcontrollers )
+		{
+			g_flexweight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
+		}
 	}
 
 	ProcessSceneEvents( false, g_flexweight );
@@ -1518,12 +1526,13 @@ int C_BaseFlex::AddGlobalFlexController( char *szName )
 	if ( g_numflexcontrollers < MAXSTUDIOFLEXCTRL * 4 )
 	{
 		g_flexcontroller[g_numflexcontrollers++] = strdup( szName );
+		return i;
 	}
 	else
 	{
-		// FIXME: missing runtime error condition
+		Warning( "AddGlobalFlexController: exceeded max global flex controllers (%d)\n", MAXSTUDIOFLEXCTRL * 4 );
+		return -1;
 	}
-	return i;
 }
 
 char const *C_BaseFlex::GetGlobalFlexControllerName( int idx )

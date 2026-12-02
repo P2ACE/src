@@ -1343,69 +1343,176 @@ int	CStudioHdr::RemapAnimBone( int iAnim, int iLocalBone ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: validate that a contiguous array inside a studiohdr_t lies within
+//          the loaded header bounds without pointer/integer overflow
+//-----------------------------------------------------------------------------
+static inline bool IsRangeInStudioHdr( const studiohdr_t *pHdr, const void *pPtr, size_t nCount, size_t nElemSize )
+{
+	if ( !pHdr || pHdr->length <= 0 || !pPtr )
+		return false;
+
+	const uintptr_t uStart = (uintptr_t)pHdr;
+	const uintptr_t uEnd = uStart + (size_t)pHdr->length;
+	if ( uEnd < uStart )
+		return false;
+
+	const uintptr_t uPtr = (uintptr_t)pPtr;
+	if ( uPtr < uStart || uPtr > uEnd )
+		return false;
+
+	if ( nElemSize > 0 && nCount > ( uEnd - uPtr ) / nElemSize )
+		return false;
+
+	return true;
+}
+
+static const int STUDIO_FLEX_STACK = 32;
+static const int STUDIO_GLOBAL_FLEX_MAX = MAXSTUDIOFLEXCTRL * 4;
+
+//-----------------------------------------------------------------------------
 // Purpose: run the interpreted FAC's expressions, converting flex_controller 
 //			values into FAC weights
 //-----------------------------------------------------------------------------
 void CStudioHdr::RunFlexRulesOld( const float *src, float *dest )
 {
-	int i, j;
+	if ( !m_pStudioHdr || !src || !dest )
+		return;
+
+	const int nFlexDesc = numflexdesc();
+	if ( nFlexDesc <= 0 )
+		return;
 
 	// FIXME: this shouldn't be needed, flex without rules should be stripped in studiomdl
-	for (i = 0; i < numflexdesc(); i++)
+	for ( int i = 0; i < nFlexDesc; i++ )
 	{
-		dest[i] = 0;
+		dest[i] = 0.0f;
 	}
 
-	for (i = 0; i < numflexrules(); i++)
+	const int nFlexRules = numflexrules();
+	if ( nFlexRules <= 0 )
+		return;
+
+	if ( !IsRangeInStudioHdr( m_pStudioHdr, pFlexRule( 0 ), (size_t)nFlexRules, sizeof( mstudioflexrule_t ) ) )
 	{
-		float stack[32];
-		int k = 0;
+		AssertMsg( false, "Invalid flex rules table in model" );
+		return;
+	}
+
+	const int nFlexControllers = (int)numflexcontrollers();
+	const bool bValidControllers = ( nFlexControllers > 0 &&
+		IsRangeInStudioHdr( m_pStudioHdr, pFlexcontroller( (LocalFlexController_t)0 ), (size_t)nFlexControllers, sizeof( mstudioflexcontroller_t ) ) );
+
+	for ( int i = 0; i < nFlexRules; i++ )
+	{
 		mstudioflexrule_t *prule = pFlexRule( i );
+		if ( prule->flex < 0 || prule->flex >= nFlexDesc )
+		{
+			AssertMsg( false, "Invalid flex rule target index in model" );
+			continue;
+		}
+
+		if ( prule->numops <= 0 )
+		{
+			AssertMsg( prule->numops == 0, "Invalid negative flex rule op count in model" );
+			continue;
+		}
 
 		mstudioflexop_t *pops = prule->iFlexOp( 0 );
+		if ( !IsRangeInStudioHdr( m_pStudioHdr, pops, (size_t)prule->numops, sizeof( mstudioflexop_t ) ) )
+		{
+			AssertMsg( false, "Invalid flex rule op range in model" );
+			continue;
+		}
+
+		float stack[STUDIO_FLEX_STACK] = { 0.0f };
+		int k = 0;
+		bool bValid = true;
 
 		// debugoverlay->AddTextOverlay( GetAbsOrigin() + Vector( 0, 0, 64 ), i + 1, 0, "%2d:%d\n", i, prule->flex );
 
-		for (j = 0; j < prule->numops; j++)
+		#define FLEX_CHECK( expr ) do { if ( !(expr) ) { AssertMsg( false, "Invalid flex rules in model" ); bValid = false; goto invalid_rule_old; } } while ( 0 )
+		#define FLEX_CHECK_STACK_DEPTH( minDepth ) FLEX_CHECK( k >= (minDepth) )
+		#define FLEX_CHECK_STACK_SPACE( numSpace ) FLEX_CHECK( k <= STUDIO_FLEX_STACK - (numSpace) )
+		#define FLEX_CHECK_VALID_CONTROLLER( idx ) FLEX_CHECK( bValidControllers && (idx) >= 0 && (idx) < nFlexControllers )
+		#define FLEX_CHECK_VALID_GLOBAL_FLEX( idx ) FLEX_CHECK( (idx) >= 0 && (idx) < STUDIO_GLOBAL_FLEX_MAX )
+		#define FLEX_CHECK_VALID_DESC( idx ) FLEX_CHECK( (idx) >= 0 && (idx) < nFlexDesc )
+
+		for ( int j = 0; j < prule->numops; j++ )
 		{
-			switch (pops->op)
+			switch ( pops->op )
 			{
-			case STUDIO_ADD: stack[k-2] = stack[k-2] + stack[k-1]; k--; break;
-			case STUDIO_SUB: stack[k-2] = stack[k-2] - stack[k-1]; k--; break;
-			case STUDIO_MUL: stack[k-2] = stack[k-2] * stack[k-1]; k--; break;
+			case STUDIO_ADD:
+				FLEX_CHECK_STACK_DEPTH( 2 );
+				stack[k - 2] = stack[k - 2] + stack[k - 1];
+				k--;
+				break;
+			case STUDIO_SUB:
+				FLEX_CHECK_STACK_DEPTH( 2 );
+				stack[k - 2] = stack[k - 2] - stack[k - 1];
+				k--;
+				break;
+			case STUDIO_MUL:
+				FLEX_CHECK_STACK_DEPTH( 2 );
+				stack[k - 2] = stack[k - 2] * stack[k - 1];
+				k--;
+				break;
 			case STUDIO_DIV:
-				if (stack[k-1] > 0.0001)
+				FLEX_CHECK_STACK_DEPTH( 2 );
+				if ( stack[k - 1] > 0.0001 )
 				{
-					stack[k-2] = stack[k-2] / stack[k-1];
+					stack[k - 2] = stack[k - 2] / stack[k - 1];
 				}
 				else
 				{
-					stack[k-2] = 0;
+					stack[k - 2] = 0;
 				}
-				k--; 
+				k--;
 				break;
-			case STUDIO_NEG: stack[k-1] = -stack[k-1]; break;
-			case STUDIO_MAX: stack[k-2] = MAX( stack[k-2], stack[k-1] ); k--; break;
-			case STUDIO_MIN: stack[k-2] = MIN( stack[k-2], stack[k-1] ); k--; break;
-			case STUDIO_CONST: stack[k] = pops->d.value; k++; break;
-			case STUDIO_FETCH1: 
-				{ 
-				int m = pFlexcontroller( (LocalFlexController_t)pops->d.index)->localToGlobal;
-				stack[k] = src[m];
-				k++; 
+			case STUDIO_NEG:
+				FLEX_CHECK_STACK_DEPTH( 1 );
+				stack[k - 1] = -stack[k - 1];
 				break;
+			case STUDIO_MAX:
+				FLEX_CHECK_STACK_DEPTH( 2 );
+				stack[k - 2] = MAX( stack[k - 2], stack[k - 1] );
+				k--;
+				break;
+			case STUDIO_MIN:
+				FLEX_CHECK_STACK_DEPTH( 2 );
+				stack[k - 2] = MIN( stack[k - 2], stack[k - 1] );
+				k--;
+				break;
+			case STUDIO_CONST:
+				FLEX_CHECK_STACK_SPACE( 1 );
+				stack[k] = pops->d.value;
+				k++;
+				break;
+			case STUDIO_FETCH1:
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					stack[k] = src[m];
+					k++;
+					break;
 				}
 			case STUDIO_FETCH2:
 				{
-					stack[k] = dest[pops->d.index]; k++; break;
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_DESC( pops->d.index );
+					stack[k] = dest[pops->d.index];
+					k++;
+					break;
 				}
 			case STUDIO_COMBO:
 				{
 					int m = pops->d.index;
+					FLEX_CHECK( m >= 1 && m <= k );
 					int km = k - m;
-					for ( int i = km + 1; i < k; ++i )
+					for ( int iStack = km + 1; iStack < k; ++iStack )
 					{
-						stack[ km ] *= stack[ i ];
+						stack[km] *= stack[iStack];
 					}
 					k = k - m + 1;
 				}
@@ -1413,38 +1520,51 @@ void CStudioHdr::RunFlexRulesOld( const float *src, float *dest )
 			case STUDIO_DOMINATE:
 				{
 					int m = pops->d.index;
+					FLEX_CHECK( m >= 1 && m < k );
 					int km = k - m;
-					float dv = stack[ km ];
-					for ( int i = km + 1; i < k; ++i )
+					float dv = stack[km];
+					for ( int iStack = km + 1; iStack < k; ++iStack )
 					{
-						dv *= stack[ i ];
+						dv *= stack[iStack];
 					}
-					stack[ km - 1 ] *= 1.0f - dv;
+					stack[km - 1] *= 1.0f - dv;
 					k -= m;
 				}
 				break;
 			case STUDIO_2WAY_0:
-				{ 
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
 					int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
-					stack[ k ] = RemapValClamped( src[m], -1.0f, 0.0f, 1.0f, 0.0f );
-					k++; 
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					stack[k] = RemapValClamped( src[m], -1.0f, 0.0f, 1.0f, 0.0f );
+					k++;
 				}
 				break;
 			case STUDIO_2WAY_1:
-				{ 
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
 					int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
-					stack[ k ] = RemapValClamped( src[m], 0.0f, 1.0f, 0.0f, 1.0f );
-					k++; 
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					stack[k] = RemapValClamped( src[m], 0.0f, 1.0f, 0.0f, 1.0f );
+					k++;
 				}
 				break;
 			case STUDIO_NWAY:
 				{
-					LocalFlexController_t valueControllerIndex = static_cast< LocalFlexController_t >( (int)stack[ k - 1 ] );
+					FLEX_CHECK_STACK_DEPTH( 5 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					FLEX_CHECK( IsFinite( stack[k - 1] ) && stack[k - 1] >= 0.0f && stack[k - 1] < (float)nFlexControllers );
+					LocalFlexController_t valueControllerIndex = static_cast< LocalFlexController_t >( (int)stack[k - 1] );
+					FLEX_CHECK_VALID_CONTROLLER( (int)valueControllerIndex );
 					int m = pFlexcontroller( valueControllerIndex )->localToGlobal;
-					float flValue = src[ m ];
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					float flValue = src[m];
 					int v = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( v );
 
-					const Vector4D filterRamp( stack[ k - 5 ], stack[ k - 4 ], stack[ k - 3 ], stack[ k - 2 ] );
+					const Vector4D filterRamp( stack[k - 5], stack[k - 4], stack[k - 3], stack[k - 2] );
 
 					// Apply multicontrol remapping
 					if ( flValue <= filterRamp.x || flValue >= filterRamp.w )
@@ -1464,324 +1584,492 @@ void CStudioHdr::RunFlexRulesOld( const float *src, float *dest )
 						flValue = 1.0f;
 					}
 
-					stack[ k - 5 ] = flValue * src[ v ];
+					stack[k - 5] = flValue * src[v];
 
-					k -= 4; 
+					k -= 4;
 				}
 				break;
 			case STUDIO_DME_LOWER_EYELID:
-				{ 
+				{
+					FLEX_CHECK_STACK_DEPTH( 3 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
 					const mstudioflexcontroller_t *const pCloseLidV = pFlexcontroller( (LocalFlexController_t)pops->d.index );
-					const float flCloseLidV = RemapValClamped( src[ pCloseLidV->localToGlobal ], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLidV->localToGlobal );
+					const float flCloseLidV = RemapValClamped( src[pCloseLidV->localToGlobal], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
 
-					const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( (int)stack[ k - 1 ] ) );
-					const float flCloseLid = RemapValClamped( src[ pCloseLid->localToGlobal ], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
+					FLEX_CHECK( IsFinite( stack[k - 1] ) && stack[k - 1] >= 0.0f && stack[k - 1] < (float)nFlexControllers );
+					int nCloseLidIndex = static_cast< int >( stack[k - 1] );
+					FLEX_CHECK_VALID_CONTROLLER( nCloseLidIndex );
+					const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( nCloseLidIndex ) );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLid->localToGlobal );
+					const float flCloseLid = RemapValClamped( src[pCloseLid->localToGlobal], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
 
-					int nBlinkIndex = static_cast< int >( stack[ k - 2 ] );
+					FLEX_CHECK( IsFinite( stack[k - 2] ) && stack[k - 2] < (float)nFlexControllers );
+					int nBlinkIndex = ( stack[k - 2] >= 0.0f ) ? static_cast< int >( stack[k - 2] ) : -1;
 					float flBlink = 0.0f;
 					if ( nBlinkIndex >= 0 )
 					{
-						const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( (int)stack[ k - 2 ] ) );
-						flBlink = RemapValClamped( src[ pBlink->localToGlobal ], pBlink->min, pBlink->max, 0.0f, 1.0f );
+						FLEX_CHECK_VALID_CONTROLLER( nBlinkIndex );
+						const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( nBlinkIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pBlink->localToGlobal );
+						flBlink = RemapValClamped( src[pBlink->localToGlobal], pBlink->min, pBlink->max, 0.0f, 1.0f );
 					}
 
-					int nEyeUpDownIndex = static_cast< int >( stack[ k - 3 ] );
+					FLEX_CHECK( IsFinite( stack[k - 3] ) && stack[k - 3] < (float)nFlexControllers );
+					int nEyeUpDownIndex = ( stack[k - 3] >= 0.0f ) ? static_cast< int >( stack[k - 3] ) : -1;
 					float flEyeUpDown = 0.0f;
 					if ( nEyeUpDownIndex >= 0 )
 					{
-						const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( (int)stack[ k - 3 ] ) );
-						flEyeUpDown = RemapValClamped( src[ pEyeUpDown->localToGlobal ], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
+						FLEX_CHECK_VALID_CONTROLLER( nEyeUpDownIndex );
+						const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( nEyeUpDownIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pEyeUpDown->localToGlobal );
+						flEyeUpDown = RemapValClamped( src[pEyeUpDown->localToGlobal], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
 					}
 
 					if ( flEyeUpDown > 0.0 )
 					{
-						stack [ k - 3 ] = ( 1.0f - flEyeUpDown ) * ( 1.0f - flCloseLidV ) * flCloseLid;
+						stack[k - 3] = ( 1.0f - flEyeUpDown ) * ( 1.0f - flCloseLidV ) * flCloseLid;
 					}
 					else
 					{
-						stack [ k - 3 ] = ( 1.0f - flCloseLidV ) * flCloseLid;
+						stack[k - 3] = ( 1.0f - flCloseLidV ) * flCloseLid;
 					}
 					k -= 2;
 				}
 				break;
 			case STUDIO_DME_UPPER_EYELID:
-				{ 
+				{
+					FLEX_CHECK_STACK_DEPTH( 3 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
 					const mstudioflexcontroller_t *const pCloseLidV = pFlexcontroller( (LocalFlexController_t)pops->d.index );
-					const float flCloseLidV = RemapValClamped( src[ pCloseLidV->localToGlobal ], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLidV->localToGlobal );
+					const float flCloseLidV = RemapValClamped( src[pCloseLidV->localToGlobal], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
 
-					const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( (int)stack[ k - 1 ] ) );
-					const float flCloseLid = RemapValClamped( src[ pCloseLid->localToGlobal ], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
+					FLEX_CHECK( IsFinite( stack[k - 1] ) && stack[k - 1] >= 0.0f && stack[k - 1] < (float)nFlexControllers );
+					int nCloseLidIndex = static_cast< int >( stack[k - 1] );
+					FLEX_CHECK_VALID_CONTROLLER( nCloseLidIndex );
+					const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( nCloseLidIndex ) );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLid->localToGlobal );
+					const float flCloseLid = RemapValClamped( src[pCloseLid->localToGlobal], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
 
-					int nBlinkIndex = static_cast< int >( stack[ k - 2 ] );
+					FLEX_CHECK( IsFinite( stack[k - 2] ) && stack[k - 2] < (float)nFlexControllers );
+					int nBlinkIndex = ( stack[k - 2] >= 0.0f ) ? static_cast< int >( stack[k - 2] ) : -1;
 					float flBlink = 0.0f;
 					if ( nBlinkIndex >= 0 )
 					{
-						const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( (int)stack[ k - 2 ] ) );
-						flBlink = RemapValClamped( src[ pBlink->localToGlobal ], pBlink->min, pBlink->max, 0.0f, 1.0f );
+						FLEX_CHECK_VALID_CONTROLLER( nBlinkIndex );
+						const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( nBlinkIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pBlink->localToGlobal );
+						flBlink = RemapValClamped( src[pBlink->localToGlobal], pBlink->min, pBlink->max, 0.0f, 1.0f );
 					}
 
-					int nEyeUpDownIndex = static_cast< int >( stack[ k - 3 ] );
+					FLEX_CHECK( IsFinite( stack[k - 3] ) && stack[k - 3] < (float)nFlexControllers );
+					int nEyeUpDownIndex = ( stack[k - 3] >= 0.0f ) ? static_cast< int >( stack[k - 3] ) : -1;
 					float flEyeUpDown = 0.0f;
 					if ( nEyeUpDownIndex >= 0 )
 					{
-						const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( (int)stack[ k - 3 ] ) );
-						flEyeUpDown = RemapValClamped( src[ pEyeUpDown->localToGlobal ], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
+						FLEX_CHECK_VALID_CONTROLLER( nEyeUpDownIndex );
+						const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( nEyeUpDownIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pEyeUpDown->localToGlobal );
+						flEyeUpDown = RemapValClamped( src[pEyeUpDown->localToGlobal], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
 					}
 
 					if ( flEyeUpDown < 0.0f )
 					{
-						stack [ k - 3 ] = ( 1.0f + flEyeUpDown ) * flCloseLidV * flCloseLid;
+						stack[k - 3] = ( 1.0f + flEyeUpDown ) * flCloseLidV * flCloseLid;
 					}
 					else
 					{
-						stack [ k - 3 ] = flCloseLidV * flCloseLid;
+						stack[k - 3] = flCloseLidV * flCloseLid;
 					}
 					k -= 2;
 				}
+				break;
+			default:
+				FLEX_CHECK( false );
 				break;
 			}
 
 			pops++;
 		}
 
-		dest[prule->flex] = stack[0];
+		#undef FLEX_CHECK
+		#undef FLEX_CHECK_STACK_DEPTH
+		#undef FLEX_CHECK_STACK_SPACE
+		#undef FLEX_CHECK_VALID_CONTROLLER
+		#undef FLEX_CHECK_VALID_GLOBAL_FLEX
+		#undef FLEX_CHECK_VALID_DESC
+
+	invalid_rule_old:
+		if ( bValid && k > 0 )
+		{
+			dest[prule->flex] = stack[0];
+		}
 	}
 }
 
 void CStudioHdr::RunFlexRulesNew( const float *src, float *dest )
 {
+	if ( !m_pStudioHdr || !src || !dest )
+		return;
+
+	const int nFlexDesc = numflexdesc();
+	if ( nFlexDesc <= 0 )
+		return;
+
 	// FIXME: this shouldn't be needed, flex without rules should be stripped in studiomdl
-	memset( dest, 0, sizeof( dest[0] ) * numflexdesc() );
+	memset( dest, 0, sizeof( dest[0] ) * nFlexDesc );
 
-	for (int i = 0; i < numflexrules(); i++)
+	const int nFlexRules = numflexrules();
+	if ( nFlexRules <= 0 )
+		return;
+
+	if ( !IsRangeInStudioHdr( m_pStudioHdr, pFlexRule( 0 ), (size_t)nFlexRules, sizeof( mstudioflexrule_t ) ) )
 	{
-		float stack[32];
-		float *pSP = stack + ARRAYSIZE( stack );
-		mstudioflexrule_t *prule = pFlexRule( i );
+		AssertMsg( false, "Invalid flex rules table in model" );
+		return;
+	}
 
-		mstudioflexop_t *pops = prule->iFlexOp( 0 );
+	const int nFlexControllers = (int)numflexcontrollers();
+	const bool bValidControllers = ( nFlexControllers > 0 &&
+		IsRangeInStudioHdr( m_pStudioHdr, pFlexcontroller( (LocalFlexController_t)0 ), (size_t)nFlexControllers, sizeof( mstudioflexcontroller_t ) ) );
+
+	for ( int i = 0; i < nFlexRules; i++ )
+	{
+		mstudioflexrule_t *prule = pFlexRule( i );
+		if ( prule->flex < 0 || prule->flex >= nFlexDesc )
+		{
+			AssertMsg( false, "Invalid flex rule target index in model" );
+			continue;
+		}
 
 		int nOps = prule->numops;
-		float flTOS = 0.;
-		if ( nOps )
-			do
+		if ( nOps <= 0 )
+		{
+			AssertMsg( nOps == 0, "Invalid negative flex rule op count in model" );
+			continue;
+		}
+
+		mstudioflexop_t *pops = prule->iFlexOp( 0 );
+		if ( !IsRangeInStudioHdr( m_pStudioHdr, pops, (size_t)nOps, sizeof( mstudioflexop_t ) ) )
+		{
+			AssertMsg( false, "Invalid flex rule op range in model" );
+			continue;
+		}
+
+		float stack[STUDIO_FLEX_STACK] = { 0.0f };
+		float *pSP = stack + STUDIO_FLEX_STACK;
+		int nDepth = 0;
+		float flTOS = 0.0f;
+		bool bValid = true;
+
+		// Invariant: (stack + STUDIO_FLEX_STACK) - pSP == nDepth, with 0 <= nDepth <= STUDIO_FLEX_STACK.
+		#define FLEX_CHECK( expr ) do { if ( !(expr) ) { AssertMsg( false, "Invalid flex rules in model" ); bValid = false; goto invalid_rule_new; } } while ( 0 )
+		#define FLEX_CHECK_STACK_DEPTH( minDepth ) FLEX_CHECK( nDepth >= (minDepth) )
+		#define FLEX_CHECK_STACK_SPACE( numSpace ) FLEX_CHECK( nDepth <= STUDIO_FLEX_STACK - (numSpace) )
+		#define FLEX_CHECK_VALID_CONTROLLER( idx ) FLEX_CHECK( bValidControllers && (idx) >= 0 && (idx) < nFlexControllers )
+		#define FLEX_CHECK_VALID_GLOBAL_FLEX( idx ) FLEX_CHECK( (idx) >= 0 && (idx) < STUDIO_GLOBAL_FLEX_MAX )
+		#define FLEX_CHECK_VALID_DESC( idx ) FLEX_CHECK( (idx) >= 0 && (idx) < nFlexDesc )
+
+		do
+		{
+			switch ( pops->op )
 			{
-				switch (pops->op)
+				case STUDIO_ADD:
+					FLEX_CHECK_STACK_DEPTH( 2 );
+					flTOS += *(pSP++);
+					nDepth--;
+					break;
+
+				case STUDIO_SUB:
+					FLEX_CHECK_STACK_DEPTH( 2 );
+					flTOS = *(pSP++) - flTOS;
+					nDepth--;
+					break;
+
+				case STUDIO_MUL:
+					FLEX_CHECK_STACK_DEPTH( 2 );
+					flTOS *= *(pSP++);
+					nDepth--;
+					break;
+
+				case STUDIO_DIV:
+					FLEX_CHECK_STACK_DEPTH( 2 );
+					if ( flTOS > 0.0001 )
+					{
+						flTOS = *(pSP) / flTOS;
+					}
+					else
+					{
+						flTOS = 0.0f;
+					}
+					pSP++;
+					nDepth--;
+					break;
+
+				case STUDIO_NEG:
+					FLEX_CHECK_STACK_DEPTH( 1 );
+					flTOS = -flTOS;
+					break;
+
+				case STUDIO_MAX:
 				{
-					case STUDIO_ADD:
-						flTOS += *(pSP++);
-						break;
+					FLEX_CHECK_STACK_DEPTH( 2 );
+					float flNos = *(pSP++);
+					flTOS = MAX( flTOS, flNos );
+					nDepth--;
+					break;
+				}
 
-					case STUDIO_SUB:
-						flTOS = *(pSP++) - flTOS;
-						break;
+				case STUDIO_MIN:
+				{
+					FLEX_CHECK_STACK_DEPTH( 2 );
+					float flNos = *(pSP++);
+					flTOS = MIN( flTOS, flNos );
+					nDepth--;
+					break;
+				}
 
-					case STUDIO_MUL:
+				case STUDIO_CONST:
+					FLEX_CHECK_STACK_SPACE( 1 );
+					*(--pSP) = flTOS;
+					flTOS = pops->d.value;
+					nDepth++;
+					break;
+
+				case STUDIO_FETCH1:
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					*(--pSP) = flTOS;
+					flTOS = src[m];
+					nDepth++;
+					break;
+				}
+
+				case STUDIO_FETCH2:
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_DESC( pops->d.index );
+					*(--pSP) = flTOS;
+					flTOS = dest[pops->d.index];
+					nDepth++;
+					break;
+				}
+
+				case STUDIO_COMBO:
+				{
+					// tos = prod( top m elements on stack )
+					int m = pops->d.index;
+					FLEX_CHECK( m >= 1 && m <= nDepth );
+					nDepth -= ( m - 1 );
+					while ( --m )
+					{
 						flTOS *= *(pSP++);
-						break;
-					case STUDIO_DIV:
-						if (flTOS > 0.0001)
-						{
-							flTOS = *(pSP) / flTOS;
-						}
-						else
-						{
-							flTOS = 0.;
-						}
-						pSP++;
-						break;
-
-					case STUDIO_NEG:
-						flTOS = -flTOS;
-						break;
-
-					case STUDIO_MAX:
-					{
-						float flNos = *(pSP++);
-						flTOS = MAX( flTOS, flNos );
-						break;
-					}
-
-					case STUDIO_MIN:
-					{
-						float flNos = *(pSP++);
-						flTOS = MIN( flTOS, flNos);
-						break;
-					}
-					case STUDIO_CONST:
-						*(--pSP) = flTOS;
-						flTOS = pops->d.value; 
-						break;
-
-					case STUDIO_FETCH1: 
-					{ 
-						*(--pSP ) = flTOS;
-						int m = pFlexcontroller( (LocalFlexController_t)pops->d.index)->localToGlobal;
-						flTOS = src[m];
-						break;
-					}
-
-					case STUDIO_FETCH2:
-					{
-						*(--pSP) = flTOS;
-						flTOS = dest[pops->d.index];
-						break;
-					}
-					case STUDIO_COMBO:
-					{
- 						// tos = prod( top m elements on stack)
-						int m = pops->d.index;
-						while( --m )
-						{
-							flTOS *= *(pSP++);
-						}
-						break;
-					}
-					break;
-
-					case STUDIO_DOMINATE:
-					{
-						// tos *= 1-prod( next top m elements on stack)
-						int m = pops->d.index;
-						float dv = *(pSP++);
-						while( --m )
-						{
-							dv *= *(pSP++);
-						}
-						flTOS *= 1.0 - dv;
-						break;
-					}
-					break;
-					case STUDIO_2WAY_0:
-					{ 
-						int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
-						*(--pSP) = flTOS;
-						flTOS = RemapValClamped( src[m], -1.0f, 0.0f, 1.0f, 0.0f );
-					}
-					break;
-
-					case STUDIO_2WAY_1:
-					{ 
-						int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
-						*(--pSP) = flTOS;
-						flTOS = RemapValClamped( src[m], 0.0f, 1.0f, 0.0f, 1.0f );
-					}
-					break;
-
-					case STUDIO_NWAY:
-					{
-						LocalFlexController_t valueControllerIndex = static_cast< LocalFlexController_t >( (int) flTOS );
-						int m = pFlexcontroller( valueControllerIndex )->localToGlobal;
-						float flValue = src[ m ];
-						int v = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
-
-						const Vector4D filterRamp( pSP[3], pSP[2], pSP[1], pSP[0] );
-
-						// Apply multicontrol remapping
-						if ( flValue <= filterRamp.x || flValue >= filterRamp.w )
-						{
-							flValue = 0.0f;
-						}
-						else if ( flValue < filterRamp.y )
-						{
-							flValue = RemapValClamped( flValue, filterRamp.x, filterRamp.y, 0.0f, 1.0f );
-						}
-						else if ( flValue > filterRamp.z )
-						{
-							flValue = RemapValClamped( flValue, filterRamp.z, filterRamp.w, 1.0f, 0.0f );
-						}
-						else
-						{
-							flValue = 1.0f;
-						}
-
-						pSP+= 4;
-						flTOS  = flValue * src[ v ];
-					}
-					break;
-
-					case STUDIO_DME_LOWER_EYELID:
-					{ 
-						const mstudioflexcontroller_t *const pCloseLidV = 
-							pFlexcontroller( (LocalFlexController_t)pops->d.index );
-						const float flCloseLidV = 
-							RemapValClamped( src[ pCloseLidV->localToGlobal ], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
-						
-						const mstudioflexcontroller_t *const pCloseLid = 
-							pFlexcontroller( static_cast< LocalFlexController_t >( (int)flTOS ) );
-						const float flCloseLid = 
-							RemapValClamped( src[ pCloseLid->localToGlobal ], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
-
-						int nBlinkIndex = static_cast< int >( pSP[0] );
-						float flBlink = 0.0f;
-						if ( nBlinkIndex >= 0 )
-						{
-							const mstudioflexcontroller_t *const pBlink = 
-								pFlexcontroller( static_cast< LocalFlexController_t >( nBlinkIndex ) );
-							flBlink = RemapValClamped( src[ pBlink->localToGlobal ], pBlink->min, pBlink->max, 0.0f, 1.0f );
-						}
-
-						int nEyeUpDownIndex = static_cast< int >( pSP[1] );
-						float flEyeUpDown = 0.0f;
-						if ( nEyeUpDownIndex >= 0 )
-						{
-							const mstudioflexcontroller_t *const pEyeUpDown =
-								pFlexcontroller( static_cast< LocalFlexController_t >( nEyeUpDownIndex ) );
-							flEyeUpDown = RemapValClamped( src[ pEyeUpDown->localToGlobal ], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
-						}
-
-						if ( flEyeUpDown > 0.0 )
-						{
-							flTOS = ( 1.0f - flEyeUpDown ) * ( 1.0f - flCloseLidV ) * flCloseLid;
-						}
-						else
-						{
-							flTOS = ( 1.0f - flCloseLidV ) * flCloseLid;
-						}
-						pSP += 2;
-					}
-					break;
-
-					case STUDIO_DME_UPPER_EYELID:
-					{ 
-						const mstudioflexcontroller_t *const pCloseLidV = pFlexcontroller( (LocalFlexController_t)pops->d.index );
-						const float flCloseLidV = RemapValClamped( src[ pCloseLidV->localToGlobal ], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
-						
-						const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( (int)flTOS ) );
-						const float flCloseLid = RemapValClamped( src[ pCloseLid->localToGlobal ], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
-						
-						int nBlinkIndex = static_cast< int >( pSP[0] );
-						float flBlink = 0.0f;
-						if ( nBlinkIndex >= 0 )
-						{
-							const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( nBlinkIndex ) );
-							flBlink = RemapValClamped( src[ pBlink->localToGlobal ], pBlink->min, pBlink->max, 0.0f, 1.0f );
-						}
-						
-						int nEyeUpDownIndex = static_cast< int >( pSP[1] );
-						float flEyeUpDown = 0.0f;
-						if ( nEyeUpDownIndex >= 0 )
-						{
-							const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( nEyeUpDownIndex ) );
-							flEyeUpDown = RemapValClamped( src[ pEyeUpDown->localToGlobal ], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
-						}
-						
-						if ( flEyeUpDown < 0.0f )
-						{
-							flTOS = ( 1.0f + flEyeUpDown ) * flCloseLidV * flCloseLid;
-						}
-						else
-						{
-							flTOS = flCloseLidV * flCloseLid;
-						}
-						pSP += 2;
 					}
 					break;
 				}
-				
-				pops++;
-			} while( --nOps );
-		dest[prule->flex] = flTOS;
+
+				case STUDIO_DOMINATE:
+				{
+					// stack[depth-m-1] *= 1 - prod( top m elements on stack )
+					int m = pops->d.index;
+					FLEX_CHECK( m >= 1 && m < nDepth );
+					nDepth -= m;
+					float dv = flTOS;
+					while ( --m )
+					{
+						dv *= *(pSP++);
+					}
+					flTOS = *(pSP++) * ( 1.0f - dv );
+					break;
+				}
+
+				case STUDIO_2WAY_0:
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					*(--pSP) = flTOS;
+					flTOS = RemapValClamped( src[m], -1.0f, 0.0f, 1.0f, 0.0f );
+					nDepth++;
+					break;
+				}
+
+				case STUDIO_2WAY_1:
+				{
+					FLEX_CHECK_STACK_SPACE( 1 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					int m = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					*(--pSP) = flTOS;
+					flTOS = RemapValClamped( src[m], 0.0f, 1.0f, 0.0f, 1.0f );
+					nDepth++;
+					break;
+				}
+
+				case STUDIO_NWAY:
+				{
+					FLEX_CHECK_STACK_DEPTH( 5 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					FLEX_CHECK( IsFinite( flTOS ) && flTOS >= 0.0f && flTOS < (float)nFlexControllers );
+					LocalFlexController_t valueControllerIndex = static_cast< LocalFlexController_t >( (int)flTOS );
+					FLEX_CHECK_VALID_CONTROLLER( (int)valueControllerIndex );
+					int m = pFlexcontroller( valueControllerIndex )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( m );
+					float flValue = src[m];
+					int v = pFlexcontroller( (LocalFlexController_t)pops->d.index )->localToGlobal;
+					FLEX_CHECK_VALID_GLOBAL_FLEX( v );
+
+					const Vector4D filterRamp( pSP[3], pSP[2], pSP[1], pSP[0] );
+
+					// Apply multicontrol remapping
+					if ( flValue <= filterRamp.x || flValue >= filterRamp.w )
+					{
+						flValue = 0.0f;
+					}
+					else if ( flValue < filterRamp.y )
+					{
+						flValue = RemapValClamped( flValue, filterRamp.x, filterRamp.y, 0.0f, 1.0f );
+					}
+					else if ( flValue > filterRamp.z )
+					{
+						flValue = RemapValClamped( flValue, filterRamp.z, filterRamp.w, 1.0f, 0.0f );
+					}
+					else
+					{
+						flValue = 1.0f;
+					}
+
+					pSP += 4;
+					nDepth -= 4;
+					flTOS = flValue * src[v];
+					break;
+				}
+
+				case STUDIO_DME_LOWER_EYELID:
+				{
+					FLEX_CHECK_STACK_DEPTH( 3 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					const mstudioflexcontroller_t *const pCloseLidV = pFlexcontroller( (LocalFlexController_t)pops->d.index );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLidV->localToGlobal );
+					const float flCloseLidV = RemapValClamped( src[pCloseLidV->localToGlobal], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
+
+					FLEX_CHECK( IsFinite( flTOS ) && flTOS >= 0.0f && flTOS < (float)nFlexControllers );
+					int nCloseLidIndex = static_cast< int >( flTOS );
+					FLEX_CHECK_VALID_CONTROLLER( nCloseLidIndex );
+					const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( nCloseLidIndex ) );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLid->localToGlobal );
+					const float flCloseLid = RemapValClamped( src[pCloseLid->localToGlobal], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
+
+					FLEX_CHECK( IsFinite( pSP[0] ) && pSP[0] < (float)nFlexControllers );
+					int nBlinkIndex = ( pSP[0] >= 0.0f ) ? static_cast< int >( pSP[0] ) : -1;
+					float flBlink = 0.0f;
+					if ( nBlinkIndex >= 0 )
+					{
+						FLEX_CHECK_VALID_CONTROLLER( nBlinkIndex );
+						const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( nBlinkIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pBlink->localToGlobal );
+						flBlink = RemapValClamped( src[pBlink->localToGlobal], pBlink->min, pBlink->max, 0.0f, 1.0f );
+					}
+
+					FLEX_CHECK( IsFinite( pSP[1] ) && pSP[1] < (float)nFlexControllers );
+					int nEyeUpDownIndex = ( pSP[1] >= 0.0f ) ? static_cast< int >( pSP[1] ) : -1;
+					float flEyeUpDown = 0.0f;
+					if ( nEyeUpDownIndex >= 0 )
+					{
+						FLEX_CHECK_VALID_CONTROLLER( nEyeUpDownIndex );
+						const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( nEyeUpDownIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pEyeUpDown->localToGlobal );
+						flEyeUpDown = RemapValClamped( src[pEyeUpDown->localToGlobal], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
+					}
+
+					if ( flEyeUpDown > 0.0 )
+					{
+						flTOS = ( 1.0f - flEyeUpDown ) * ( 1.0f - flCloseLidV ) * flCloseLid;
+					}
+					else
+					{
+						flTOS = ( 1.0f - flCloseLidV ) * flCloseLid;
+					}
+					pSP += 2;
+					nDepth -= 2;
+					break;
+				}
+
+				case STUDIO_DME_UPPER_EYELID:
+				{
+					FLEX_CHECK_STACK_DEPTH( 3 );
+					FLEX_CHECK_VALID_CONTROLLER( pops->d.index );
+					const mstudioflexcontroller_t *const pCloseLidV = pFlexcontroller( (LocalFlexController_t)pops->d.index );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLidV->localToGlobal );
+					const float flCloseLidV = RemapValClamped( src[pCloseLidV->localToGlobal], pCloseLidV->min, pCloseLidV->max, 0.0f, 1.0f );
+
+					FLEX_CHECK( IsFinite( flTOS ) && flTOS >= 0.0f && flTOS < (float)nFlexControllers );
+					int nCloseLidIndex = static_cast< int >( flTOS );
+					FLEX_CHECK_VALID_CONTROLLER( nCloseLidIndex );
+					const mstudioflexcontroller_t *const pCloseLid = pFlexcontroller( static_cast< LocalFlexController_t >( nCloseLidIndex ) );
+					FLEX_CHECK_VALID_GLOBAL_FLEX( pCloseLid->localToGlobal );
+					const float flCloseLid = RemapValClamped( src[pCloseLid->localToGlobal], pCloseLid->min, pCloseLid->max, 0.0f, 1.0f );
+
+					FLEX_CHECK( IsFinite( pSP[0] ) && pSP[0] < (float)nFlexControllers );
+					int nBlinkIndex = ( pSP[0] >= 0.0f ) ? static_cast< int >( pSP[0] ) : -1;
+					float flBlink = 0.0f;
+					if ( nBlinkIndex >= 0 )
+					{
+						FLEX_CHECK_VALID_CONTROLLER( nBlinkIndex );
+						const mstudioflexcontroller_t *const pBlink = pFlexcontroller( static_cast< LocalFlexController_t >( nBlinkIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pBlink->localToGlobal );
+						flBlink = RemapValClamped( src[pBlink->localToGlobal], pBlink->min, pBlink->max, 0.0f, 1.0f );
+					}
+
+					FLEX_CHECK( IsFinite( pSP[1] ) && pSP[1] < (float)nFlexControllers );
+					int nEyeUpDownIndex = ( pSP[1] >= 0.0f ) ? static_cast< int >( pSP[1] ) : -1;
+					float flEyeUpDown = 0.0f;
+					if ( nEyeUpDownIndex >= 0 )
+					{
+						FLEX_CHECK_VALID_CONTROLLER( nEyeUpDownIndex );
+						const mstudioflexcontroller_t *const pEyeUpDown = pFlexcontroller( static_cast< LocalFlexController_t >( nEyeUpDownIndex ) );
+						FLEX_CHECK_VALID_GLOBAL_FLEX( pEyeUpDown->localToGlobal );
+						flEyeUpDown = RemapValClamped( src[pEyeUpDown->localToGlobal], pEyeUpDown->min, pEyeUpDown->max, -1.0f, 1.0f );
+					}
+
+					if ( flEyeUpDown < 0.0f )
+					{
+						flTOS = ( 1.0f + flEyeUpDown ) * flCloseLidV * flCloseLid;
+					}
+					else
+					{
+						flTOS = flCloseLidV * flCloseLid;
+					}
+					pSP += 2;
+					nDepth -= 2;
+					break;
+				}
+
+				default:
+					FLEX_CHECK( false );
+					break;
+			}
+
+			pops++;
+		} while ( --nOps );
+
+		#undef FLEX_CHECK
+		#undef FLEX_CHECK_STACK_DEPTH
+		#undef FLEX_CHECK_STACK_SPACE
+		#undef FLEX_CHECK_VALID_CONTROLLER
+		#undef FLEX_CHECK_VALID_GLOBAL_FLEX
+		#undef FLEX_CHECK_VALID_DESC
+
+	invalid_rule_new:
+		if ( bValid && nDepth > 0 )
+		{
+			dest[prule->flex] = flTOS;
+		}
 	}
 }
 
@@ -1796,14 +2084,17 @@ void CStudioHdr::RunFlexRules( const float *src, float *dest )
 #endif
 
 #if defined(_DEBUG) && !defined(USE_OLD_FLEX_RULES_INTERPRETER)
-	float d1[ MAXSTUDIOFLEXDESC ];
-	RunFlexRulesOld( src, d1 );
-
-	for ( int i =0; i < numflexdesc(); i++)
+	if ( numflexdesc() > 0 && numflexdesc() <= MAXSTUDIOFLEXDESC )
 	{
-		if ( fabs( d1[i] - dest[i] ) > 0.001 )
+		float d1[ MAXSTUDIOFLEXDESC ];
+		RunFlexRulesOld( src, d1 );
+
+		for ( int i = 0; i < numflexdesc(); i++ )
 		{
-			Warning("bad %d old =%f new=%f\n", i, dest[i], d1[i] );
+			if ( fabs( d1[i] - dest[i] ) > 0.001 )
+			{
+				Warning( "bad %d old =%f new=%f\n", i, dest[i], d1[i] );
+			}
 		}
 	}
 #endif // _DEBUG
