@@ -2355,10 +2355,8 @@ bool SV_ActivateServer()
 		modelloader->PurgeUnusedModels();
 	}
 
-	if ( sv.IsMultiplayer() || serverGameDLL->ShouldPreferSteamAuth() )
+	if ( sv.IsMultiplayer() || sv.IsDedicated() )
 	{
-		// We always need to activate the Steam3Server
-		// it will have different auth modes for SP and MP
 		Steam3Server().Activate();
 		sv.SetQueryPortFromSteamServer();
 		if ( serverGameDLL )
@@ -2366,14 +2364,21 @@ bool SV_ActivateServer()
 			serverGameDLL->GameServerSteamAPIActivated();
 		}
 	}
+	else
+	{
+		Steam3Server().Shutdown();
+	}
 	networkStringTableContainerServer->Lock( bPrevState );
 
 	// Heartbeat the master server in case we turned SrcTV on or off.
-	Steam3Server().SendUpdatedServerDetails();
-	if ( IsUsingMasterLegacyMode() )
-		g_pMaster->Heartbeat_Legacy_f();
-	else
-		Steam3Server().SteamGameServer()->ForceHeartbeat();
+	if ( Steam3Server().BIsActive() && !sv.ShouldHideFromMasterServer() )
+	{
+		Steam3Server().SendUpdatedServerDetails();
+		if ( IsUsingMasterLegacyMode() )
+			g_pMaster->Heartbeat_Legacy_f();
+		else
+			Steam3Server().SteamGameServer()->ForceHeartbeat();
+	}
 
 	COM_TimestampedLog( "SV_ActivateServer(finished)" );
 
@@ -3068,7 +3073,7 @@ void SV_Frame( bool finalTick )
 	networkStringTableContainerServer->Lock( true );
 
 	// let the steam auth server process new connections
-	if ( IsPC() && ( sv.IsMultiplayer() || serverGameDLL->ShouldPreferSteamAuth() ) )
+	if ( IsPC() && Steam3Server().BIsActive() )
 	{
 		Steam3Server().RunFrame();
 	}

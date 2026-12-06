@@ -20,7 +20,8 @@
 #include <netinet/in.h>
 #elif defined(LINUX)
 #include <time.h>                  
-#include <sys/resource.h>
+#include <sys/resource.h>
+
 #include <sys/sysinfo.h>          
 #include <asm/param.h> // for HZ
 #include <netinet/in.h>
@@ -1517,6 +1518,10 @@ bool UseCDKeyAuth()
 
 	// if we are physically on a 360 (360 listen server) or we are on a PC dedicated server for 360 clients, don't require Steam auth
 	if ( IsX360() || NET_IsDedicatedForXbox() )
+		return true;
+
+	// a local singleplayer game will use local auth
+	if ( !sv.IsDedicated() && Host_IsSinglePlayerGame() && !Steam3Server().BIsActive() )
 		return true;
 
 	// for single player games that don't use Steam features, don't require Steam auth

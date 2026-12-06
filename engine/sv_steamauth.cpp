@@ -137,6 +137,16 @@ CSteam3Server::~CSteam3Server()
 
 void CSteam3Server::Activate()
 {
+	// Don't run the whole thing if we're SP
+	if ( !sv.IsDedicated() && Host_IsSinglePlayerGame() )
+	{
+		if ( BIsActive() )
+		{
+			Shutdown();
+		}
+		return;
+	}
+
 	// we are active, check if sv_lan changed
 	if ( GetCurrentServerMode() == m_eServerMode )
 	{
@@ -271,7 +281,7 @@ void CSteam3Server::Activate()
 		SteamGameServer()->LogOnAnonymous();
 
 		// Start advertising our server to the master server
-		SteamGameServer()->EnableHeartbeats( true );
+		SteamGameServer()->EnableHeartbeats( !sv.ShouldHideFromMasterServer() );
 	}
 
 	#endif // NO_STEAM
