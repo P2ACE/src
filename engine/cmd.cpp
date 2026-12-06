@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -782,7 +782,7 @@ static void HandleExecutionMarker( const char *pCommand, const char *pMarkerCode
 
 static bool ShouldPreventServerCommand( const ConCommandBase *pCommand )
 {
-	if ( !Host_IsSinglePlayerGame() )
+	if ( !Host_IsSinglePlayerGame() || !Host_IsLocalServer() )
 	{
 		if ( g_iFilterCommandsByServerCanExecute > 0 )
 		{

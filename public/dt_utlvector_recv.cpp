@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -29,7 +29,15 @@ public:
 void RecvProxy_UtlVectorLength( const CRecvProxyData *pData, void *pStruct, void *pOut )
 {
 	CRecvPropExtra_UtlVector *pExtra = (CRecvPropExtra_UtlVector*)pData->m_pRecvProp->GetExtraData();
-	pExtra->m_ResizeFn( pStruct, pExtra->m_Offset, pData->m_Value.m_Int );
+
+	// Clamp untrusted prop length value
+	int len = pData->m_Value.m_Int;
+	if ( len < 0 )
+		len = 0;
+	else if ( len > pExtra->m_nMaxElements )
+		len = pExtra->m_nMaxElements;
+
+	pExtra->m_ResizeFn( pStruct, pExtra->m_Offset, len );
 }
 
 void RecvProxy_UtlVectorElement( const CRecvProxyData *pData, void *pStruct, void *pOut )
@@ -40,12 +48,28 @@ void RecvProxy_UtlVectorElement( const CRecvProxyData *pData, void *pStruct, voi
 	// but we can easily move it into its SetExtraData stuff if we need to.
 	int iElement = pData->m_pRecvProp->GetElementStride();
 
+	if ( iElement < 0 || iElement >= pExtra->m_nMaxElements )
+	{
+		Assert( 0 );
+		return;
+	}
+
 	// NOTE: this is cheesy, but it does the trick.
 	CUtlVector<int> *pUtlVec = (CUtlVector<int>*)((char*)pStruct + pExtra->m_Offset);
 
+	// Ensure there is enough table data allocated for this operation
+	if ( pUtlVec->NumAllocated() < pExtra->m_nMaxElements )
+	{
+		pExtra->m_EnsureCapacityFn( pStruct, pExtra->m_Offset, pExtra->m_nMaxElements );
+	}
+
+	if ( pUtlVec->Base() == NULL || iElement >= pUtlVec->NumAllocated() )
+	{
+		Assert( 0 );
+		return;
+	}
+
 	// Call through to the proxy they passed in, making pStruct=the CUtlVector.
-	// Note: there should be space here as long as the element is < the max # elements
-	// that we ensured capacity for in DataTableRecvProxy_LengthProxy.
 	pExtra->m_ProxyFn( pData, pOut, (char*)pUtlVec->Base() + iElement*pExtra->m_ElementStride );
 }
 
@@ -54,10 +78,29 @@ void RecvProxy_UtlVectorElement_DataTable( const RecvProp *pProp, void **pOut, v
 	CRecvPropExtra_UtlVector *pExtra = (CRecvPropExtra_UtlVector*)pProp->GetExtraData();
 
 	int iElement = pProp->GetElementStride();
-	Assert( iElement < pExtra->m_nMaxElements );
+
+	if ( iElement < 0 || iElement >= pExtra->m_nMaxElements )
+	{
+		Assert( 0 );
+		*pOut = NULL;
+		return;
+	}
 
 	// NOTE: this is cheesy, but it does the trick.
 	CUtlVector<int> *pUtlVec = (CUtlVector<int>*)((char*)pData + pExtra->m_Offset);
+
+	// Ensure there is enough table data allocated for this operation
+	if ( pUtlVec->NumAllocated() < pExtra->m_nMaxElements )
+	{
+		pExtra->m_EnsureCapacityFn( pData, pExtra->m_Offset, pExtra->m_nMaxElements );
+	}
+
+	if ( pUtlVec->Base() == NULL || iElement >= pUtlVec->NumAllocated() )
+	{
+		Assert( 0 );
+		*pOut = NULL;
+		return;
+	}
 
 	// Call through to the proxy they passed in, making pStruct=the CUtlVector and forcing iElement to 0.
 	pExtra->m_DataTableProxyFn( pProp, pOut, (char*)pUtlVec->Base() + iElement*pExtra->m_ElementStride, objectID );

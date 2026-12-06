@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose:  baseclientstate.cpp: implementation of the CBaseClientState class.
 //
@@ -1923,16 +1923,31 @@ bool CBaseClientState::ProcessCreateStringTable( SVC_CreateStringTable *msg )
 		unsigned int msgCompressedSize = msg->m_DataIn.ReadLong();
 		unsigned int uncompressedSize = msgUncompressedSize;
 
+		// Check for bad sizes
+		if ( msg->m_DataIn.IsOverflowed() ||
+			msgUncompressedSize < 4 || msgCompressedSize < 4 ||
+			msgUncompressedSize > (unsigned int)( 2 * NET_MAX_PAYLOAD ) ||
+			( (unsigned long long)msgCompressedSize * 8 + 64 ) > (unsigned long long)msg->m_nLength )
+		{
+			Warning( "Bogus stringtable size! Malicious server? Uncompressed %lu compressed %lu\n", msgUncompressedSize, msgCompressedSize );
+			return false;
+		}
+
 		// allocate buffer for uncompressed data, align to 4 bytes boundary
-		char *uncompressedBuffer = new char[PAD_NUMBER( msgUncompressedSize, 4 )];
-		char *compressedBuffer = new char[PAD_NUMBER( msgCompressedSize, 4 )];
+		char *uncompressedBuffer = new char[PAD_NUMBER( (size_t)msgUncompressedSize, 4 )];
+		char *compressedBuffer = new char[PAD_NUMBER( (size_t)msgCompressedSize, 4 )];
 
 		msg->m_DataIn.ReadBits( compressedBuffer, msgCompressedSize * 8 );
 
 		// uncompress data
-		NET_BufferToBufferDecompress( uncompressedBuffer, &uncompressedSize, compressedBuffer, msgCompressedSize );
-
-		Assert( uncompressedSize == msgUncompressedSize );
+		if ( !NET_BufferToBufferDecompress( uncompressedBuffer, &uncompressedSize, compressedBuffer, msgCompressedSize ) ||
+			uncompressedSize != msgUncompressedSize )
+		{
+			delete[] uncompressedBuffer;
+			delete[] compressedBuffer;
+			Warning( "Bogus stringtable data! Malicious server? Uncompressed %lu compressed %lu\n", msgUncompressedSize, msgCompressedSize );
+			return false;
+		}
 
 		bf_read data( uncompressedBuffer, uncompressedSize );
 		table->ParseUpdate( data, msg->m_nNumEntries );
