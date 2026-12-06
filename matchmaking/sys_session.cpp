@@ -1915,7 +1915,7 @@ bool CSysSessionHost::GetLobbyType( KeyValues *kv, ELobbyType *peType, bool *pbJ
 	if ( !szLock )
 		szLock = m_pSettings->GetString( "system/lock", "" );
 	if ( !szAccess )
-		szAccess = m_pSettings->GetString( "system/access", "public" );
+		szAccess = m_pSettings->GetString( "system/access", "private" );
 
 	*pbJoinable = ( szLock[0] == 0 );	// non joinable if locked
 
@@ -1962,7 +1962,7 @@ void CSysSessionHost::UpdateSessionProperties( KeyValues *kv )
 #ifdef _X360
 	OnX360AllSessionMembersJoinLeave( kv );
 #elif !defined( NO_STEAM )
-	ELobbyType eType = k_ELobbyTypePublic;
+	ELobbyType eType = k_ELobbyTypePrivate;
 	bool bJoinable = true;
 	if ( GetLobbyType( kv, &eType, &bJoinable ) && m_lobby.m_uiLobbyID )
 	{

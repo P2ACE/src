@@ -215,7 +215,7 @@ void CMatchSessionOfflineCustom::InitializeGameSettings()
 	if ( KeyValues *kv = m_pSettings->FindKey( "system", true ) )
 	{
 		kv->SetString( "network", "offline" );
-		kv->SetString( "access", "public" );
+		kv->SetString( "access", "private" );
 	}
 
 	if ( KeyValues *kv = m_pSettings->FindKey( "options", true ) )
